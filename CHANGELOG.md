@@ -8,11 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
-- **Opening a book no longer freezes the screen while the add-on checks the connection.**
+- **The add-on no longer waits on an open-ended connection check before syncing.**
   Before syncing, the add-on asked KOReader whether the internet was reachable, and KOReader
-  answers that by looking up a web address with no time limit. Right after wifi came back, on
-  some networks, that lookup held the screen for minutes, so a book opened just after waking
-  the reader could take five minutes to respond. The add-on now only checks that wifi is
+  answers that by looking up a web address with no time limit, so on a network where that
+  lookup stalls the screen could stall with it. The add-on now only checks that wifi is
   connected, which answers at once, and its own requests keep their time limits.
 
 ## [1.18.2] - 2026-11-22
