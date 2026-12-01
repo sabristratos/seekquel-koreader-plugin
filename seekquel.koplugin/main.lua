@@ -29,7 +29,7 @@ local Seekquel = WidgetContainer:extend({
     is_doc_only = false,
 })
 
-local VERSION = "1.18.2"
+local VERSION = "1.18.3"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -485,7 +485,7 @@ function Seekquel:offerableUpdate()
         return nil
     end
 
-    if not self.api:isConfigured() or not NetworkMgr:isOnline() or self.settings:isUnreachable() then
+    if not self.api:isConfigured() or not self:hasConnection() or self.settings:isUnreachable() then
         return nil
     end
 
@@ -530,7 +530,7 @@ end
 
 function Seekquel:reportUpdateFailure()
     self:scheduleTask(UPDATE_REPORT_DELAY_SECONDS, function()
-        if NetworkMgr:isOnline() and self.api:isConfigured() then
+        if self:hasConnection() and self.api:isConfigured() then
             self:reportDevice()
         end
     end)
@@ -606,7 +606,7 @@ function Seekquel:documentIsFresh()
 end
 
 function Seekquel:refreshDocument()
-    if self.digest == nil or not self.api:isConfigured() or not NetworkMgr:isOnline() then
+    if self.digest == nil or not self.api:isConfigured() or not self:hasConnection() then
         return false
     end
 
@@ -744,7 +744,7 @@ function Seekquel:scheduleFileDetails(digest)
 end
 
 function Seekquel:whenIdle(digest, task)
-    if self.digest ~= digest or not self.api:isConfigured() or not NetworkMgr:isOnline() then
+    if self.digest ~= digest or not self.api:isConfigured() or not self:hasConnection() then
         return
     end
 
@@ -1046,7 +1046,7 @@ function Seekquel:pushNow(asked_for, leaving, continuing, prepared, completed)
     end
 
     if leaving then
-        if NetworkMgr:isOnline() and self.api:isConfigured() then
+        if self:hasConnection() and self.api:isConfigured() then
             run()
         end
 
@@ -1483,7 +1483,7 @@ function Seekquel:blockedBy(obstacle)
 end
 
 function Seekquel:canReachNetwork()
-    return NetworkMgr:isOnline() or self.settings:isEnabled("wifi_on_demand", false)
+    return self:hasConnection() or self.settings:isEnabled("wifi_on_demand", false)
 end
 
 function Seekquel:buildHistoryFingerprint(days)
@@ -1588,7 +1588,7 @@ function Seekquel:whenOnline(task)
         return
     end
 
-    if NetworkMgr:isOnline() then
+    if self:hasConnection() then
         task()
 
         return
@@ -1599,6 +1599,10 @@ function Seekquel:whenOnline(task)
     end
 
     NetworkMgr:runWhenOnline(task)
+end
+
+function Seekquel:hasConnection()
+    return NetworkMgr:isConnected() and true or false
 end
 
 function Seekquel:isReady()

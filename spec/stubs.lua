@@ -97,7 +97,10 @@ preload("dispatcher", {
 })
 
 preload("ui/network/manager", {
-    isOnline = function() return true end,
+    isConnected = function() return true end,
+    isOnline = function()
+        error("NetworkMgr:isOnline looks a host name up with no time limit")
+    end,
     runWhenOnline = function(_, task) task() end,
 })
 

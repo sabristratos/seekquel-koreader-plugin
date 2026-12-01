@@ -4,6 +4,17 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.3] - 2026-12-01
+
+### Fixed
+
+- **Opening a book no longer freezes the screen while the add-on checks the connection.**
+  Before syncing, the add-on asked KOReader whether the internet was reachable, and KOReader
+  answers that by looking up a web address with no time limit. Right after wifi came back, on
+  some networks, that lookup held the screen for minutes, so a book opened just after waking
+  the reader could take five minutes to respond. The add-on now only checks that wifi is
+  connected, which answers at once, and its own requests keep their time limits.
+
 ## [1.18.2] - 2026-11-22
 
 ### Added
