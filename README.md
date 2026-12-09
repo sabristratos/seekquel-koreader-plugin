@@ -1,262 +1,143 @@
 # Seekquel for KOReader
 
-Keeps your reading connected with [Seekquel](https://seekquel.app): where you are in each
-book, how long you read, the books you finish, and your highlights.
+A KOReader add-on that sends your reading to [Seekquel](https://seekquel.app): your place
+in each book, how long you read, the books you finish, and your highlights.
 
-Works anywhere KOReader does, including Kindle, Kobo, PocketBook, Cervantes, reMarkable,
+It runs wherever KOReader does, including Kindle, Kobo, PocketBook, Cervantes, reMarkable,
 Android, Linux and macOS.
 
-KOReader already ships a progress-sync client, and it covers your position and nothing
-else. This is the rest.
+KOReader's built-in progress sync only keeps your page. This add-on sends the rest.
 
 ## Install
 
 1. Download `seekquel.koplugin` from the [latest release](https://github.com/sabristratos/seekquel-koreader-plugin/releases/latest).
 2. Unzip it and copy the `seekquel.koplugin` folder into `koreader/plugins/` on your device.
 3. Restart KOReader.
-4. Open **Tools > Seekquel > Connect this device**. It shows an eight-character code.
-5. On your phone or computer, open Seekquel and go to **Settings > Integrations > KOReader**,
-   then enter that code.
+4. Open **Tools > Seekquel > Connect this device**. You'll see a QR code and an
+   eight-character code.
+5. Scan the QR code with your phone, or open Seekquel, go to
+   **Settings > Integrations > KOReader** and enter the code.
 
-Nothing is typed on the e-ink keyboard. The device shows the code, and you approve it
-somewhere with a real keyboard.
-
-You need a Seekquel account. The plugin is useless without one.
+You need a Seekquel account.
 
 ### Updating
 
-You only do the copying above once. After that, when Seekquel is serving a newer version
-the Seekquel menu offers **Update the add-on**; tap it, and KOReader will ask you to
-restart. KOReader itself has no way to install or update an add-on, which is why this is
-built in rather than something the reader does for you. The first time a new version is
-ready and you are in the file browser with Wi-Fi on, the add-on also asks once whether to
-update now; tap Later and it waits for the next version. It never asks while a book is open.
+You only copy the files once. When a new version is out, the Seekquel menu shows
+**Update the add-on**. Tap it and restart KOReader when it asks. It also offers each new
+version once, when you're in the file browser with Wi-Fi on, and never while a book is
+open. It doesn't update by itself.
 
-It never updates on its own, and it only ever downloads from the server address this
-device is set to. The download is checked before anything is replaced, so a connection
-that drops part way leaves the copy you are running untouched. If your device will not let
-the add-on write to its own folder, it says so and you copy the files across as above.
-Whenever an update does not install, the add-on tells Seekquel what went wrong.
+KOReader versions older than v2025.08 can't install updates this way. On those, copy the
+new folder across the same way you installed it.
 
 ## What it sends
 
 | What | When |
 | --- | --- |
-| Where you are in a book | Every 20 pages, on a timer, and when you close it |
-| How long you read | Per day and by hour of your day, from KOReader's own statistics |
-| Books you finish | When you reach the end, if you leave that switch on |
-| Highlights and notes | With the passage and your own comment kept apart |
-| Reading status | When you set it from the menu or from a gesture |
-| The book's own details | Once per file, the first time you open it |
+| Your place in a book | Every 20 pages, every 15 minutes, and when you close it |
+| How long you read | Per day, from KOReader's own reading statistics |
+| Books you finish | When you reach the end, unless you turn that off |
+| Highlights and notes | When it syncs, unless you turn that off |
+| Status and star rating | When you change them in KOReader |
+| The book file's details | Once per file: description, ISBN, language, subjects, length and contents |
 
-That last row is everything the file itself carries: the description, the ISBN, the
-language, the publisher's subject tags, how long the book is and the table of contents. A
-sideloaded book that Seekquel has never heard of arrives with its chapters rather than as
-a bare title.
+The file's details only fill in your own copy of a book Seekquel doesn't have. They never
+change the shared catalogue.
 
-Covers are not among them and will not be again. Decoding one out of a book file killed
-KOReader outright on a tester's Samsung, twice on two different books, so 1.4.3 removed
-that path entirely. Covers only ever applied to your own private copy of a book that had
-none, and Seekquel finds those itself.
-
-Those details only ever fill in **your own copy of a book Seekquel does not have**. They
-never touch a book in the shared catalogue, and they never overwrite something you have
-already set yourself. A file's metadata is one person's copy of one book, frequently
-retyped by whoever made the file, and the catalogue is everybody's.
+Once an hour it also sends a short device report (KOReader and add-on version, whether the
+last sync worked) so problems can be found and fixed. It doesn't include anything you
+highlighted.
 
 ## Linking a book
 
-The first time you open a book, Seekquel asks which catalogue book the file is. Search by
-title, pick from the list, and it remembers. The answer is stored against the file, so it
-holds even if you move the book to another device.
+The first time you open a book, Seekquel asks which book it is. Search, pick it, and it's
+remembered for that file, even if you move it to another device. If it isn't in the
+catalogue, choose **Not in the catalogue** and it becomes a private book of your own.
 
-A file Seekquel cannot place is left for you to answer rather than saved as a book on your
-behalf. Pick the catalogue book it is, or choose **Not in the catalogue** and it becomes
-your own private book. Sideloaded PDFs and mangled filenames never end up in the shared
-catalogue either way.
+Nothing is sent for a file until you've linked it. Your place is kept, and everything
+catches up once you do.
 
-That is deliberate and it replaced the opposite. A file used to be saved as your own book
-the moment nothing matched it, which for a filename carrying a series and a volume number
-meant a second copy of a book already in your library, shown on your profile as newly
-started. A guess should not speak for you.
+Once a file is linked you can set its status, rate it, or stop syncing it from
+**Tools > Seekquel**.
 
-Until a file is linked, no reading time or highlights are sent for it. Minutes filed
-against the wrong book are worse than minutes nobody recorded. Nothing is lost while it
-waits: your place is held, and everything catches up once you answer.
+## Picking up where you left off
 
-Point a file at a different book later and that book gets everything: the reading history
-and the highlights are offered again from scratch, rather than being counted as already
-sent to the book you corrected away from.
-
-Once a file is linked you can set its status and rate it from **Tools > Seekquel**,
-without opening the app.
-
-## Resuming from Seekquel
-
-Open a linked book while online and the add-on checks whether Seekquel has a later place
-for it. This includes progress you logged from a hardcover, an audiobook, another edition
-or another app. KOReader asks before moving and leaves the book where it is if you say no.
-
-When the place came from the Seekquel app and your file lists the same chapters, KOReader
-moves to the same point in that chapter. Otherwise the match is by percentage: a printed
-page and an EPUB location do not line up exactly, so KOReader moves to the closest place in
-this file. You can ask again at any time from
+When you open a linked book and Seekquel has you further along, from another app, an
+audiobook or a paper copy, KOReader asks whether to jump there. Say no and it stays where
+it is. Jumping doesn't count as pages read. You can ask again any time from
 **Tools > Seekquel > Resume from Seekquel**.
-
-Moving to that place does not add pages or reading time. If you keep the KOReader place,
-that choice is remembered until Seekquel moves farther ahead.
 
 ## Gestures
 
-Five Seekquel actions are offered to KOReader's own Gesture Manager, so they can be put
-on a tap, a swipe, a multiswipe, or a key on a reader that has buttons. Assign them under
-**Tools > Gesture Manager**, or in a profile, the same way as any other action:
+Five actions can go on a tap, swipe or button in KOReader's **Tools > Gesture Manager**:
 
 - **Seekquel: sync now**
 - **Seekquel: sync status**
 - **Seekquel: today's reading**
 - **Seekquel: resume from Seekquel**
-- **Seekquel: set the book's status**, which asks which of the four statuses you mean when
-  you assign it, so one gesture can mark a book finished
+- **Seekquel: set the book's status**
 
-Nothing is bound out of the box. A gesture fired with no book open, or on a file that is
-not linked to a book yet, tells you so rather than doing nothing.
+None are set up by default.
 
 ## Settings
 
-Everything is under **Tools > Seekquel > Settings**.
+Everything is under **Tools > Seekquel > Settings**, and the same switches are in the app
+under **Settings > Integrations > KOReader**. A change on the device applies right away.
 
-- Send reading time, send highlights, and mark finished at the end are all on by default.
-- **Send status changes from this device** mirrors the status you set in KOReader's own
-  screens: Finished becomes Read, On hold becomes Paused. It only sends a change
-  you make on the device, so a status you set in the app is never overwritten. Setting it
-  from the file browser while the book is closed reaches Seekquel the next time you open
-  and sync that book. The stars you give a book on KOReader's status page travel with it,
-  and only when you set or change them: a rating already in Seekquel is never overwritten
-  by a star you gave before, and taking a star away on the device clears nothing.
+- **Send reading time**, **send highlights** and **mark finished at the end** are on by
+  default.
+- **Send status changes from this device** sends the status you set in KOReader: Finished
+  becomes Read, On hold becomes Paused. Stars you give on KOReader's status page go too.
+  A rating you already set in Seekquel isn't replaced by an older star.
 - **Sync while reading** off means it only syncs when you close a book.
-- **Send highlights automatically** off means your passages stay on the device until you
-  tap **Sync now**. Your place in the book and your reading time keep syncing either way.
-- **Sync on a timer** is every fifteen minutes by default, and can be set to five, thirty,
-  sixty, or off. It is the floor under the page count: read slowly, or read a few pages
-  and put the book down without closing it, and this is what brings the sitting across. A
-  tick with nothing new to send does nothing at all, so it costs you no pauses. It follows
-  **Sync while reading**, so turning that off stops the timer too. Like the switches, it
-  can be set from Seekquel instead of from here.
-- **Turn on Wi-Fi to sync** is off by default. With it off, syncing waits for a connection
-  you made yourself, and your radio stays off.
-- **Show a reading summary after Sync now** is on by default. It shows today's minutes,
-  pages, chapter and progress for the open book. Automatic syncs stay quiet.
+- **Send highlights automatically** off keeps highlights on the device until you tap
+  **Sync now**.
+- **Sync on a timer** is every 15 minutes by default. You can pick 5, 30, 60 or off.
+- **Turn on Wi-Fi to sync** is off by default, so it waits until you turn Wi-Fi on.
+- **Show a reading summary after Sync now** is on by default.
 
-**Sync status** tells you when the last sync was and whether all of it went through, which
-book the open file is linked to, and how many highlights are sitting on it. If a sync
-stopped part way through, it says which step it stopped on.
+## Good to know
 
-**Today's reading** opens the book recap again. **Today in Seekquel** refreshes your
-account's daily targets and current streak, then keeps that answer on the device for the
-next time it is offline.
+- Reading time is KOReader's own count. One page counts for two minutes at most, and time
+  while the device sleeps doesn't count. You can change the limit in KOReader under
+  **Settings > Statistics**.
+- Jumping to the index, a note or the contents doesn't move your place. It follows you
+  once you've read a few pages where you landed.
+- On a slow connection a sync can hold the screen for a few seconds. It stops after 20
+  seconds and sends the rest next time.
+- Deleting a highlight on the device doesn't delete it in Seekquel. Delete it in the app.
+- Days follow the time zone on your Seekquel account, not the e-reader's clock.
 
-That last part is worth knowing about, because it is how a freeze gets reported at all. The
-add-on writes down what it is about to do before each message it sends and clears it once
-the message is answered. If your reader dies in between, the note survives, and the next
-time it connects it tells Seekquel what it stopped on. Nothing about what you highlighted
-is included, only the name of the step.
+## If something goes wrong
 
-You can set all of these here or in Seekquel, under Settings, Integrations, KOReader.
-The app records what you asked for and this device applies it the next time it connects,
-so a device that is off or out of range simply picks it up later. Changing a switch here
-always wins, because it takes effect immediately and works with no connection at all.
+**Tools > Seekquel > Sync status** shows when it last synced, which book the file is
+linked to, and anything still waiting. Please include it when you report a problem.
 
-## How it works
+On Android, KOReader's **Help > Report a bug** is the only way to get its logs off the
+device. If KOReader freezes, try turning your other add-ons off one at a time first.
 
-Some of this is worth knowing before you file a bug.
-
-**Time spent reading is KOReader's own count, and it does not run while you are away.**
-The add-on reads the numbers KOReader's statistics already keep, so it inherits their
-rules: a single page can never be worth more than **two minutes**, however long the book
-sits open on it, and time while the device is asleep is not counted at all. So falling
-asleep mid-page, or leaving the reader open on the sofa, costs you two minutes at most.
-That ceiling is yours to change, under KOReader's own **Settings > Statistics**.
-
-**Looking something up is not reading, and your place knows the difference.** Jumping to an
-index at the back, an endnote, a glossary, an appendix or a chapter in the contents moves
-where you are looking, not how far you have read, so none of it is sent. Your place only
-follows you once you have read a few pages from where you landed, which is what makes
-skipping ahead work and a look at the index cost nothing. The same count decides what a
-day is credited with: skip an introduction and your place moves without those pages being
-added to your reading.
-
-**A page turn is never waited on, but a sync is not free either.** Turning pages only ever
-schedules a sync, and never waits for one, so reading is unaffected. The sync itself does
-block: each message waits up to twelve seconds for an answer (fifteen for a backlog of
-reading history or highlights), and a sync sends a few, so on a poor connection the screen
-can sit still for a while once one starts. A sync that has already taken twenty seconds stops there and leaves
-the rest for the next one, and whatever it cut off is sent first next time, so a bad
-connection costs you a delay rather than losing what it dropped.
-Describing a book to Seekquel is the slowest part and no longer happens as you open it: the
-description follows twenty seconds later, and only if Wi-Fi is already on. Syncs happen
-when you close a book, when the device sleeps, when you pick it back up, when it finds a
-network, every twenty pages if **Sync while reading** is on, and on the timer. If yours
-freezes, **Sync status** will say what it stopped on, and that is reported so it can be
-fixed.
-
-**A server that will not answer is left alone for two minutes**, so one unreachable server
-costs you one pause rather than one per message. Waking the device or finding a network
-ends that wait early, because both are reasons to think the answer has changed. **Sync
-now**, pairing and updating always try immediately.
-
-**Nothing is guessed at.** A file is linked to a catalogue book once, by you. Until then
-no reading time or highlights are sent for it, and the server refuses them anyway.
-
-**A book is identified by KOReader's own partial checksum**, the same one the built-in
-progress sync uses, so one book is one document however it was connected. The checksum is
-of your file, so the same book from a different source has a different one. That is a
-property of the scheme, not a bug, and it is why linking is asked of you once per file.
-
-**Reading time comes from KOReader's statistics plugin**, not from a timer of our own.
-That plugin already records a row per page turn with its duration, which is a far better
-record of a sitting than anything we could ask you to start and stop. Days are grouped by
-the time zone on your Seekquel account, because the day you believe you read on is the day
-your lamp was on, and the clock on an e-reader is often not set to where you live. However
-long you have been offline, every session still files on the day it happened.
-
-**Whole minutes only.** A day that adds up to less than a minute is carried over rather
-than rounded away, so forty seconds a night still counts eventually.
-
-**Highlights are never deleted.** A highlight you remove on the device stays in Seekquel.
-Losing a note because one device stopped reporting it is much worse than keeping one you
-no longer want, and a book moved between devices routinely arrives with an empty
-annotation list. Delete them in Seekquel if you want them gone.
-
-**Your comment on a passage is stored apart from the passage.** The book's words and your
-words are two different things.
-
-## Status
-
-Run end to end against real KOReader in an emulator, and **in testing on real e-readers
-since August 2026**. Treat it as early: freezes during syncing have been reported and are
-being chased. Please report anything that misbehaves, and include what **Sync status**
-says.
+The add-on has been in testing on real e-readers since August 2026, so reports from real
+devices help a lot.
 
 ## Privacy
 
-The device key is stored in plain text in `koreader/settings/seekquel.lua`. There is
-nowhere else to put it. KOReader runs unprivileged on a filesystem you mount over USB, and
-a keystore here would be theatre. The key can only sync, and you can revoke it from
-Settings > Integrations at any time.
+The add-on only talks to your Seekquel server and has no analytics. Highlights stay private
+in Seekquel unless you choose to share them, and who sees your reading is set in Seekquel's
+Privacy settings.
 
-The plugin talks to your Seekquel server and to nothing else. It has no analytics.
+Your device key is stored in plain text in `koreader/settings/seekquel.lua`, because
+KOReader has no secure storage. The key can only sync, and you can remove the device from
+**Settings > Integrations** at any time.
 
 ## Self-hosting
 
-**Tools > Seekquel > Server address** points the plugin somewhere else. Give it the full
-base address including `/koreader`, for example `https://api.example.com/koreader`.
+**Tools > Seekquel > Server address** points the add-on at another server. Give the full
+address including `/koreader`, for example `https://api.example.com/koreader`.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports from real devices are the most useful
-thing right now.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[AGPL-3.0](LICENSE), the same licence as KOReader, which this runs inside.
+[AGPL-3.0](LICENSE), the same licence as KOReader.
