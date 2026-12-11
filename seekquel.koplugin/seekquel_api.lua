@@ -295,6 +295,10 @@ function Api:setSyncPaused(digest, paused)
     return body and body.data or nil, status
 end
 
+function Api:postUpdate(digest, payload)
+    return self:request("POST", "/documents/" .. digest .. "/updates", payload)
+end
+
 function Api:searchBooks(query)
     local body = self:request("GET", "/books/search", nil, { q = query })
 

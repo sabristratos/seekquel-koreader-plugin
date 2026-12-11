@@ -19,6 +19,7 @@ local Chapters = require("seekquel_chapters")
 local Metadata = require("seekquel_metadata")
 local PairingDialog = require("seekquel_pairing")
 local Position = require("seekquel_position")
+local Post = require("seekquel_post")
 local Recap = require("seekquel_recap")
 local Settings = require("seekquel_settings")
 local Stats = require("seekquel_stats")
@@ -29,7 +30,9 @@ local Seekquel = WidgetContainer:extend({
     is_doc_only = false,
 })
 
-local VERSION = "1.18.3"
+Post.attach(Seekquel)
+
+local VERSION = "1.19.0"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -281,6 +284,8 @@ function Seekquel:scheduleOpeningSync(digest)
         self:whenOnline(function()
             self:reportDeviceIfDue()
             local state = self:loadDocument(digest)
+
+            self:scheduleOutbox()
 
             self:applyFinishedStatus(digest, state)
 
@@ -620,6 +625,7 @@ end
 function Seekquel:adoptDocument(digest, state)
     self.document_state = state
     self:rememberPaused(digest, state)
+    self:rememberPostOptions(digest, state)
 end
 
 function Seekquel:rememberPaused(digest, state)
@@ -854,6 +860,7 @@ function Seekquel:resumeSyncing()
     self:scheduleDeviceReport()
     self:schedulePush()
     self:scheduleIntervalSync()
+    self:scheduleOutbox()
 end
 
 function Seekquel:onEndOfBook()
@@ -876,6 +883,7 @@ function Seekquel:onNetworkConnected()
     self.api:clearBackoff()
     self:scheduleDeviceReport()
     self:pushNow()
+    self:scheduleOutbox()
 end
 
 function Seekquel:onNetworkDisconnecting()
@@ -1679,6 +1687,7 @@ function Seekquel:metadata()
         title = props.display_title or props.title,
         authors = props.authors,
         filename = self.ui.document.file and self.ui.document.file:match("[^/\\]+$") or nil,
+        stable_page_count = self.metadata_reader:stablePageCount(self.ui),
     }
 end
 
@@ -1722,6 +1731,20 @@ function Seekquel:onDispatcherRegisterActions()
         reader = true,
     })
 
+    Dispatcher:registerAction("seekquel_post_update", {
+        category = "none",
+        event = "SeekquelPostUpdate",
+        title = _("Seekquel: post an update"),
+        reader = true,
+    })
+
+    Dispatcher:registerAction("seekquel_how_it_felt", {
+        category = "none",
+        event = "SeekquelHowItFelt",
+        title = _("Seekquel: how did it feel"),
+        reader = true,
+    })
+
     Dispatcher:registerAction("seekquel_set_status", {
         category = "string",
         event = "SeekquelSetStatus",
@@ -1757,6 +1780,18 @@ function Seekquel:onSeekquelResume()
     if not self:blockedBy(self:linkObstacle()) then
         self:resumeFromSeekquel()
     end
+
+    return true
+end
+
+function Seekquel:onSeekquelPostUpdate()
+    self:openPostScreen()
+
+    return true
+end
+
+function Seekquel:onSeekquelHowItFelt()
+    self:openFeelingScreen()
 
     return true
 end
@@ -1858,6 +1893,22 @@ function Seekquel:menuItems()
             keep_menu_open = false,
             callback = function()
                 self:openLinkDialog()
+            end,
+        },
+        {
+            text = _("Post an update"),
+            enabled = self:isReady(),
+            keep_menu_open = false,
+            callback = function()
+                self:openPostScreen()
+            end,
+        },
+        {
+            text = _("How did it feel?"),
+            enabled = self:isReady(),
+            keep_menu_open = false,
+            callback = function()
+                self:openFeelingScreen()
             end,
         },
         {
@@ -2708,7 +2759,11 @@ function Seekquel:forgetRefusedKey()
     end
 
     logger.warn("Seekquel: the key was refused, forgetting it")
+    local waiting = self:outbox()
+    local refused = self.settings:get("post_refused", {})
     self.settings:disconnect()
+    self.settings:set("outbox", waiting)
+    self.settings:set("post_refused", refused)
     self.document_state = nil
     self:notify(_("Disconnected from Seekquel. Connect again from the Seekquel menu."))
 end

@@ -38,6 +38,7 @@ new folder across the same way you installed it.
 | How long you read | Per day, from KOReader's own reading statistics |
 | Books you finish | When you reach the end, unless you turn that off |
 | Highlights and notes | When it syncs, unless you turn that off |
+| Updates and feelings you write | When you post them, or the next time you are online |
 | Status and star rating | When you change them in KOReader |
 | The book file's details | Once per file: description, ISBN, language, subjects, length and contents |
 
@@ -60,6 +61,17 @@ catches up once you do.
 Once a file is linked you can set its status, rate it, or stop syncing it from
 **Tools > Seekquel**.
 
+## Posting an update
+
+**Tools > Seekquel > Post an update** lets you write what you thought, add how it felt and
+mark spoilers. It shows in Seekquel with your chapter and place, and each one is its own
+post. A book you read quietly, or your own book, saves it as a private note instead.
+
+**How did it feel?** saves just a feeling, in one tap.
+
+Without Wi-Fi, both are kept on the e-reader and sent later. Closing the screen keeps what
+you typed.
+
 ## Picking up where you left off
 
 When you open a linked book and Seekquel has you further along, from another app, an
@@ -69,13 +81,15 @@ it is. Jumping doesn't count as pages read. You can ask again any time from
 
 ## Gestures
 
-Five actions can go on a tap, swipe or button in KOReader's **Tools > Gesture Manager**:
+Seven actions can go on a tap, swipe or button in KOReader's **Tools > Gesture Manager**:
 
 - **Seekquel: sync now**
 - **Seekquel: sync status**
 - **Seekquel: today's reading**
 - **Seekquel: resume from Seekquel**
 - **Seekquel: set the book's status**
+- **Seekquel: post an update**
+- **Seekquel: how did it feel**
 
 None are set up by default.
 

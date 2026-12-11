@@ -4,6 +4,23 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] - 2026-12-10
+
+### Added
+
+- **Post an update from your e-reader.** Write what you thought, add how it felt, and mark
+  spoilers. It shows in Seekquel with your chapter and place, and each one is its own post.
+  A book you read quietly, or your own book, saves it as a private note instead.
+- **How did it feel?** Pick a feeling in one tap, from the menu or a gesture. Anything written
+  without Wi-Fi is kept on the e-reader and sent later, and anything Seekquel cannot accept
+  comes back as a draft on the book.
+- **Seekquel counts your book in KOReader's stable page numbers when you read by them.**
+  With stable page numbers switched on, the add-on sends the book's last stable page with your
+  place, and Seekquel uses it as the book's length, so the total you see in the app matches the
+  one on your e-reader. Your place keeps the same share of the book, so no reading is counted
+  twice or lost when the length changes. A length you type in Seekquel yourself always wins:
+  the e-reader never replaces it.
+
 ## [1.18.3] - 2026-12-01
 
 ### Fixed

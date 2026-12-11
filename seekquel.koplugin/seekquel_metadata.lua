@@ -59,6 +59,28 @@ function Metadata:pageCount(ui)
     return nil
 end
 
+function Metadata:stablePageCount(ui)
+    local pagemap = ui and ui.pagemap
+
+    if pagemap == nil or type(pagemap.wantsPageLabels) ~= "function" or type(pagemap.getLastPageLabel) ~= "function" then
+        return nil
+    end
+
+    local ok, count = pcall(function()
+        if not pagemap:wantsPageLabels() then
+            return nil
+        end
+
+        return tonumber(pagemap:getLastPageLabel(true))
+    end)
+
+    if ok and type(count) == "number" and count >= 1 and count == math.floor(count) then
+        return count
+    end
+
+    return nil
+end
+
 function Metadata:format(file)
     if type(file) ~= "string" then
         return nil

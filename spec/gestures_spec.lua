@@ -96,6 +96,8 @@ do
         "seekquel_todays_reading",
         "seekquel_resume",
         "seekquel_set_status",
+        "seekquel_post_update",
+        "seekquel_how_it_felt",
     }
 
     for _index, name in ipairs(expected) do
@@ -816,6 +818,232 @@ do
     plugin.api:setStatus(DIGEST, "read")
 
     check("the key is kept", plugin.settings:isConnected() == true, tostring(plugin.settings:isConnected()))
+end
+
+local UPDATES = "POST /documents/" .. DIGEST .. "/updates"
+
+local function posting(destination)
+    local plugin = build(true, true)
+
+    plugin.settings:set("outbox", {})
+    plugin.settings:set("post_draft", {})
+    plugin.settings:set("key", "key")
+    plugin.document_state.book.update = { account = "7", destination = destination, moods = { "gripped", "cozy" } }
+    plugin.settings:set("post_options", { [DIGEST] = plugin.document_state.book.update })
+    server.routes = {}
+    server.calls = {}
+
+    return plugin
+end
+
+local function lastDialog(kind)
+    for index = #recorder.dialogs, 1, -1 do
+        if recorder.dialogs[index].__kind == kind then
+            return recorder.dialogs[index]
+        end
+    end
+end
+
+local function button(dialog, label)
+    for _index, row in ipairs(dialog.buttons) do
+        for _position, candidate in ipairs(row) do
+            if candidate.text == label then
+                return candidate
+            end
+        end
+    end
+end
+
+step("An update carries the words, the feeling and the spoiler mark")
+
+do
+    local plugin = posting("post")
+
+    server.routes[UPDATES] = function()
+        return 200, { data = { saved_as = "post" } }
+    end
+
+    plugin:openPostScreen()
+    button(lastDialog("InputDialog"), "Spoilers: no").callback()
+    button(lastDialog("InputDialog"), "Add a feeling").callback()
+    button(lastDialog("ButtonDialog"), "Gripped").callback()
+
+    local dialog = lastDialog("InputDialog")
+    dialog.input = "What an ending."
+    button(dialog, "Post").callback()
+
+    local sent = server.calls[#server.calls]
+
+    check("it is sent to the book", sent.key == UPDATES, sent.key)
+    check("with the words", sent.body.body == "What an ending.", sent.body.body)
+    check("with the feeling", sent.body.mood == "gripped", sent.body.mood)
+    check("marked as spoilers", sent.body.has_spoilers == true)
+    check("sent as a post", sent.body.destination == "post", sent.body.destination)
+    check("naming the account that wrote it", sent.body.account == "7", sent.body.account)
+    check("nothing is left waiting", #plugin:outbox() == 0, #plugin:outbox())
+    check("the reader is told", lastMessage() == "Posted to Seekquel.", lastMessage())
+end
+
+step("An update that cannot be sent waits, and goes out later")
+
+do
+    local plugin = posting("post")
+
+    plugin:openFeelingScreen()
+    button(lastDialog("ButtonDialog"), "Cozy").callback()
+
+    check("it waits on the device", #plugin:outbox() == 1, #plugin:outbox())
+
+    plugin.api:clearBackoff()
+    server.routes[UPDATES] = function()
+        return 200, { data = { saved_as = "mood" } }
+    end
+    plugin:sendOutbox(false)
+
+    check("and leaves once the server answers", #plugin:outbox() == 0, #plugin:outbox())
+end
+
+step("A private book says Save, and closing keeps the draft")
+
+do
+    local plugin = posting("note")
+
+    plugin:openPostScreen()
+
+    local dialog = lastDialog("InputDialog")
+
+    check("there is no Post button", button(dialog, "Post") == nil)
+    check("there is a Save button", button(dialog, "Save") ~= nil)
+    check("spoilers are not asked", button(dialog, "Spoilers: no") == nil)
+
+    dialog.input = "Half a thought"
+    button(dialog, "Cancel").callback()
+    plugin:openPostScreen()
+
+    check("the draft is back", lastDialog("InputDialog").input == "Half a thought", lastDialog("InputDialog").input)
+    check("nothing was sent", #server.calls == 0, #server.calls)
+
+    server.routes[UPDATES] = function()
+        return 200, { data = { saved_as = "note" } }
+    end
+    button(lastDialog("InputDialog"), "Save").callback()
+
+    local sent = server.calls[#server.calls]
+
+    check("sent as a note", sent.body.destination == "note", sent.body.destination)
+end
+
+local function queued(digest, body)
+    return { digest = digest, payload = { update_id = body, body = body, destination = "post" } }
+end
+
+local function answering(plugin, digest, status, answer)
+    server.routes["POST /documents/" .. digest .. "/updates"] = function()
+        return status, answer
+    end
+end
+
+step("A paused book does not hold back the others")
+
+do
+    local plugin = posting("post")
+
+    answering(plugin, "paused", 200, { paused = true })
+    answering(plugin, DIGEST, 200, { data = { saved_as = "post" } })
+    plugin.settings:set("outbox", {
+        queued("paused", "one"),
+        queued("paused", "two"),
+        queued("paused", "three"),
+        queued(DIGEST, "four"),
+    })
+
+    plugin:sendOutbox(true)
+
+    check("the paused words keep waiting", #plugin:outbox() == 3, #plugin:outbox())
+    check("a paused book is asked once", #server.calls == 2, #server.calls)
+    check("the later update goes out", lastMessage() == "Posted to Seekquel.", lastMessage())
+end
+
+step("Updates the server refuses are kept as a draft")
+
+for _index, status in ipairs({ 409, 422 }) do
+    local plugin = posting("post")
+
+    answering(plugin, DIGEST, status, { error = "refused" })
+    plugin.settings:set("outbox", { queued(DIGEST, "gone " .. status) })
+
+    plugin:sendOutbox(true)
+
+    check("nothing waits after a " .. status, #plugin:outbox() == 0, #plugin:outbox())
+    check("the words are shown after a " .. status,
+        lastMessage():find("gone " .. status, 1, true) ~= nil, lastMessage())
+
+    plugin:openPostScreen()
+
+    local input = lastDialog("InputDialog").input
+
+    check("the words come back as a draft after a " .. status, input == "gone " .. status, input)
+end
+
+step("An update the server does not know yet keeps waiting")
+
+do
+    local plugin = posting("post")
+
+    answering(plugin, DIGEST, 404, { error = "not_found" })
+    plugin.settings:set("outbox", { queued(DIGEST, "early") })
+
+    plugin:sendOutbox(true)
+
+    check("it still waits after a 404", #plugin:outbox() == 1, #plugin:outbox())
+    check("the reader is told it will go later",
+        lastMessage() == "Saved on this e-reader. It will be sent later.", lastMessage())
+end
+
+step("An update written under another account is dropped unseen")
+
+do
+    local plugin = posting("post")
+    local messages = #recorder.messages
+
+    answering(plugin, DIGEST, 410, { error = "gone" })
+    plugin.settings:set("outbox", { queued(DIGEST, "not yours") })
+
+    plugin:sendOutbox(true)
+
+    check("nothing waits", #plugin:outbox() == 0, #plugin:outbox())
+    check("nothing is shown", #recorder.messages == messages, #recorder.messages)
+
+    plugin:openPostScreen()
+
+    local input = lastDialog("InputDialog").input
+
+    check("and nothing comes back as a draft", input == "", input)
+end
+
+step("An update that keeps failing moves behind the rest")
+
+do
+    local plugin = posting("post")
+
+    answering(plugin, "broken", 500, { error = "server" })
+    answering(plugin, DIGEST, 200, { data = { saved_as = "post" } })
+    plugin.settings:set("outbox", {
+        queued("broken", "one"),
+        queued("broken", "two"),
+        queued("broken", "three"),
+        queued(DIGEST, "four"),
+    })
+
+    plugin:sendOutbox(false)
+    plugin:sendOutbox(false)
+
+    local left = plugin:outbox()
+
+    check("only the failing ones are left", #left == 3, #left)
+    for _index, entry in ipairs(left) do
+        check("still the failing book", entry.digest == "broken", entry.digest)
+    end
 end
 
 harness.report()

@@ -26,6 +26,7 @@ local PER_BOOK_KEYS = {
     "reading_summaries",
     "resume_dismissed",
     "sync_paused",
+    "post_options",
 }
 
 Settings.UPLOAD_HIGHLIGHTS = "highlights"
@@ -92,6 +93,9 @@ function Settings:disconnect()
     self:set("reading_snapshot", nil)
     self:set("update_offered", nil)
     self:set("update_attempt", nil)
+    self:set("post_draft", nil)
+    self:set("post_refused", nil)
+    self:set("outbox", nil)
 
     for _index, key in ipairs(PER_BOOK_KEYS) do
         self:set(key, nil)
