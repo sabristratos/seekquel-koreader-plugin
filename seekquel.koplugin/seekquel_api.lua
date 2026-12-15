@@ -305,6 +305,16 @@ function Api:searchBooks(query)
     return body and body.data or {}
 end
 
+function Api:features()
+    local body = self:request("GET", "/features")
+
+    return body
+end
+
+function Api:pushLibrary(books)
+    return self:request("POST", "/library", { books = books }, nil, UPLOAD_TIMEOUT)
+end
+
 function Api:pushSessions(digest, days, timeout)
     return self:request("POST", "/sessions", { document = digest, days = days }, nil, timeout or UPLOAD_TIMEOUT)
 end

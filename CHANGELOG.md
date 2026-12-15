@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.0] - 2026-12-15
+
+### Added
+
+- **Send my book list.** A new menu item sends the title, author, file type and ISBN (when the book has one) of every book in
+  your home folder, so Seekquel can offer to add all of them to your library in one step. Nothing
+  is added until you say so in the app, covers are never sent, and it only appears to work for
+  accounts that have it switched on.
+
 ## [1.19.0] - 2026-12-10
 
 ### Added

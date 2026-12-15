@@ -18,6 +18,7 @@ local Api = require("seekquel_api")
 local Chapters = require("seekquel_chapters")
 local Metadata = require("seekquel_metadata")
 local PairingDialog = require("seekquel_pairing")
+local Library = require("seekquel_library")
 local Position = require("seekquel_position")
 local Post = require("seekquel_post")
 local Recap = require("seekquel_recap")
@@ -30,9 +31,10 @@ local Seekquel = WidgetContainer:extend({
     is_doc_only = false,
 })
 
+Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.19.0"
+local VERSION = "1.20.0"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -1928,6 +1930,14 @@ function Seekquel:menuItems()
             keep_menu_open = false,
             callback = function()
                 self:syncNow()
+            end,
+        },
+        {
+            text = _("Send my book list"),
+            enabled = self.api:isConfigured(),
+            keep_menu_open = false,
+            callback = function()
+                self:sendBookList()
             end,
         },
         {

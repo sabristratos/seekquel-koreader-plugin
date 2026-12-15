@@ -4,6 +4,7 @@ globals = {}
 
 read_globals = {
     "require",
+    "G_reader_settings",
 }
 
 ignore = {
