@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1] - 2026-12-17
+
+### Changed
+
+- **Resume from Seekquel says where Seekquel has the book.** When there is no newer place to
+  move to, it now tells you Seekquel's place ("Seekquel has this book at 34% too", or that
+  you are further along here, or that the book is finished) instead of only saying there is
+  no newer place. If Seekquel cannot be reached, it says so rather than reporting nothing.
+
 ## [1.20.0] - 2026-12-15
 
 ### Added

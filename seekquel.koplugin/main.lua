@@ -34,7 +34,7 @@ local Seekquel = WidgetContainer:extend({
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.20.0"
+local VERSION = "1.20.1"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -44,6 +44,7 @@ local UPDATE_OFFER_DELAY_SECONDS = 3
 local UPDATE_REPORT_DELAY_SECONDS = 1
 local OPEN_DELAY_SECONDS = 3
 local RESUME_SETTLE_DELAY_SECONDS = 0.1
+local SAME_PLACE_TOLERANCE = 0.005
 local METADATA_DELAY_SECONDS = 20
 local SYNC_BUDGET_SECONDS = 20
 local LEAVING_BUDGET_SECONDS = 5
@@ -1356,9 +1357,44 @@ function Seekquel:resumeFromSeekquel()
         local state = self:loadDocument(self.digest)
 
         if not self:offerResume(state, false) then
-            self:notify(_("Seekquel has no newer place for this book."))
+            self:notify(self:noNewerPlaceText(state))
         end
     end)
+end
+
+function Seekquel:noNewerPlaceText(state)
+    if type(state) ~= "table" then
+        return _("Could not reach Seekquel. Try again when you are online.")
+    end
+
+    local book = state.book
+
+    if type(book) ~= "table" then
+        return NOT_LINKED_TEXT
+    end
+
+    if book.status == "read" then
+        return _("Seekquel has this book as finished.")
+    end
+
+    local seekquel = tonumber(book.percentage)
+
+    if seekquel == nil then
+        return _("Seekquel has no newer place for this book.")
+    end
+
+    local percentage = tostring(math.floor((seekquel * 100) + 0.5))
+    local here = tonumber((select(2, self:currentPosition())))
+
+    if here ~= nil and math.abs(seekquel - here) < SAME_PLACE_TOLERANCE then
+        return T(_("Seekquel has this book at %1% too."), percentage)
+    end
+
+    if here ~= nil and seekquel < here then
+        return T(_("Seekquel has this book at %1%. You are further along here."), percentage)
+    end
+
+    return T(_("Seekquel has this book at %1%."), percentage)
 end
 
 function Seekquel:todayDate()

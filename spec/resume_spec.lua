@@ -135,4 +135,38 @@ check("no offer to move back",
     plugin:offerResume({ resume = { from_percentage = 0.7, to_percentage = 0.75, to_chapter = 3, to_chapter_progression = 0.25, chapter_list_size = 4 } }, true) == false,
     "offered")
 
+step("Resume from Seekquel says where Seekquel has the book when there is nothing newer")
+
+local function asked(state)
+    plugin.loadDocument = function() return state end
+    recorder.messages = {}
+    plugin:resumeFromSeekquel()
+
+    return recorder.messages[#recorder.messages] or ""
+end
+
+plugin.blockedBy = function() return false end
+plugin.hasConnection = function() return true end
+current_percent = 0.3366
+current_progress = "place-34"
+plugin.position:settle(current_progress, current_percent)
+
+local same = asked({ book = { title = "Test", status = "reading", percentage = 0.3366 } })
+check("the same place is named, not reported as missing",
+    same == "Seekquel has this book at 34% too.", same)
+
+local behind = asked({ book = { title = "Test", status = "reading", percentage = 0.2 } })
+check("a place behind this file says the reader is further here",
+    behind == "Seekquel has this book at 20%. You are further along here.", behind)
+
+local finished = asked({ book = { title = "Test", status = "read", percentage = 1 } })
+check("a finished book says so", finished == "Seekquel has this book as finished.", finished)
+
+local older = asked({ book = { title = "Test", status = "reading" } })
+check("an older server keeps the old answer", older == "Seekquel has no newer place for this book.", older)
+
+local unreachable = asked(nil)
+check("a failed request is not reported as nothing found",
+    unreachable:find("Could not reach Seekquel", 1, true) ~= nil, unreachable)
+
 harness.report()
