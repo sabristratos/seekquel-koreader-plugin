@@ -16,7 +16,7 @@ local DEVICE_REPORT_INTERVAL_SECONDS = 3600
 local PER_BOOK_KEYS = {
     "history_synced",
     "history_fingerprint",
-    "history_refused",
+    "history_invalid",
     "upload_deferred",
     "details_sent",
     "highlights_sent",
@@ -363,15 +363,15 @@ function Settings:historyFingerprint(digest)
 end
 
 function Settings:refusedHistory(digest)
-    local refused = self:get("history_refused", {})
+    local refused = self:get("history_invalid", {})
 
     return refused[digest]
 end
 
 function Settings:markHistoryRefused(digest, fingerprint)
-    local refused = self:get("history_refused", {})
+    local refused = self:get("history_invalid", {})
     refused[digest] = fingerprint
-    self:set("history_refused", refused)
+    self:set("history_invalid", refused)
 end
 
 function Settings:deferredUpload(digest)

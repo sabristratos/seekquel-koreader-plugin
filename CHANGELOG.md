@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.2] - 2026-12-22
+
+### Fixed
+
+- **Reading time is no longer dropped when Seekquel is busy.** If Seekquel asked the add-on to
+  slow down, the reading time for that book was treated as refused and not sent again until you
+  read more of it. It is now sent on the next sync, and time held back by an earlier version is
+  sent too.
+
 ## [1.20.1] - 2026-12-17
 
 ### Changed

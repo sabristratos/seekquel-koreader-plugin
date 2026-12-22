@@ -34,7 +34,7 @@ local Seekquel = WidgetContainer:extend({
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.20.1"
+local VERSION = "1.20.2"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -55,6 +55,7 @@ local SEARCH_MIN_LENGTH = 2
 local APP_QR_SIZE = 400
 local CLIENT_ERROR_FLOOR = 400
 local SERVER_ERROR_FLOOR = 500
+local TRY_LATER_STATUSES = { [Api.KEY_REFUSED_STATUS] = true, [408] = true, [409] = true, [429] = true }
 
 local TIME_DISABLED = "disabled"
 local TIME_NONE = "none"
@@ -995,7 +996,7 @@ function Seekquel:pushNow(asked_for, leaving, continuing, prepared, completed)
             local answer, status = self.api:pushSessions(digest, days, timeout)
 
             if type(answer) ~= "table" then
-                if status ~= nil and status ~= Api.KEY_REFUSED_STATUS and status >= CLIENT_ERROR_FLOOR and status < SERVER_ERROR_FLOOR then
+                if status ~= nil and not TRY_LATER_STATUSES[status] and status >= CLIENT_ERROR_FLOOR and status < SERVER_ERROR_FLOOR then
                     self.settings:markHistoryRefused(digest, history)
                 end
 

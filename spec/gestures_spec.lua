@@ -786,6 +786,34 @@ do
 end
 
 
+step("Reading time is held back for a lasting refusal and sent again after a passing one")
+
+do
+    local SESSIONS = "POST /sessions"
+    local Stats = require("seekquel_stats")
+    local expected_tries = { [403] = 1, [404] = 1, [408] = 2, [409] = 2, [422] = 1, [429] = 2, [500] = 2 }
+
+    for status, tries in pairs(expected_tries) do
+        local plugin = connected({ book = syncingBook() })
+
+        plugin.readingDays = function()
+            return { { date = "2026-12-21", seconds = 1200, pages = 30 } }, Stats.OK
+        end
+
+        serve(POSITION, answers(200, {}))
+        serve(LOOKUP, answers(200, { data = { book = syncingBook() } }))
+        serve(SESSIONS, answers(status, { error = "refused" }))
+        plugin:pushNow(true)
+
+        serve(SESSIONS, answers(200, { data = {} }))
+        plugin.api:clearBackoff()
+        plugin:onSeekquelSyncNow()
+
+        check("after a " .. status .. " the days are sent " .. tries .. " time(s)", asked(SESSIONS) == tries,
+            asked(SESSIONS))
+    end
+end
+
 step("A key Seekquel no longer accepts disconnects the device and says so")
 
 do
