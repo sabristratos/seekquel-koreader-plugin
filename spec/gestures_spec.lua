@@ -837,6 +837,155 @@ do
     check("a second refusal with no key says nothing more", #recorder.messages == messages, #recorder.messages)
 end
 
+step("A finish is kept until Seekquel has it")
+
+do
+    local NetworkMgr = require("ui/network/manager")
+    local FINISHED_AT_PLACE = 0.98
+    local HOUR = 3600
+
+    local function answered(book, file_place)
+        book.device_sync_paused = book.device_sync_paused or false
+
+        return answers(200, { data = { percentage = file_place or FINISHED_AT_PLACE, book = book } })
+    end
+
+    local function offline(task)
+        NetworkMgr.isConnected = function() return false end
+        task()
+        NetworkMgr.isConnected = function() return true end
+    end
+
+    local function waiting(plugin)
+        return #plugin.settings:pendingFinishes()
+    end
+
+    local function finishedOffline(document_state)
+        local plugin = connected(document_state)
+
+        offline(function()
+            plugin:onEndOfBook()
+        end)
+
+        return plugin
+    end
+
+    local plugin = finishedOffline({ book = syncingBook() })
+
+    check("nothing is sent without a connection", #server.calls == 0, #server.calls)
+    check("the finish waits on the device", waiting(plugin) == 1, waiting(plugin))
+
+    offline(function()
+        plugin:onEndOfBook()
+    end)
+    check("turning past the end twice keeps one finish", waiting(plugin) == 1, waiting(plugin))
+
+    serve(POSITION, answers(200, {}))
+    serve(LOOKUP, answered({ status = "reading", status_changed_at = os.time() - HOUR }))
+    serve(STATUS_WRITE, answered({ status = "read" }))
+    plugin:onNetworkConnected()
+
+    check("connecting sends it", asked(STATUS_WRITE) == 1, asked(STATUS_WRITE))
+    check("as read", bodyOf(STATUS_WRITE).status == "read", bodyOf(STATUS_WRITE).status)
+    check("after the place", (askedAt(POSITION) or 0) < (askedAt(STATUS_WRITE) or 0), askedAt(STATUS_WRITE))
+    check("the open book reads as finished", plugin:book().status == "read", plugin:book().status)
+    check("and nothing waits", waiting(plugin) == 0, waiting(plugin))
+
+    plugin:pushNow()
+    check("it is not sent twice", asked(STATUS_WRITE) == 1, asked(STATUS_WRITE))
+
+    plugin = finishedOffline(nil)
+    plugin.digest = nil
+    plugin.ui.document = nil
+    serve(LOOKUP, answered({ status = "reading", status_changed_at = os.time() - HOUR }))
+    serve(STATUS_WRITE, answered({ status = "read" }))
+    plugin:onNetworkConnected()
+    recorder.scheduled[#recorder.scheduled].task()
+
+    check("a book that has been closed is finished too", asked(STATUS_WRITE) == 1, asked(STATUS_WRITE))
+    check("and no longer waits", waiting(plugin) == 0, waiting(plugin))
+
+    plugin = connected({ book = syncingBook() })
+    serve(LOOKUP, answered({ status = "reading", status_changed_at = os.time() - HOUR }))
+    serve(STATUS_WRITE, answered({ status = "read" }))
+    plugin:onEndOfBook()
+
+    check("with a connection it goes at once", asked(STATUS_WRITE) == 1, asked(STATUS_WRITE))
+    check("and nothing is kept", waiting(plugin) == 0, waiting(plugin))
+
+    for _index, status in ipairs({ "did_not_finish", "paused", "want_to_read", "read" }) do
+        plugin = finishedOffline({ book = syncingBook() })
+        serve(LOOKUP, answered({ status = status, status_changed_at = os.time() + HOUR }))
+        plugin:sendPendingFinishes()
+
+        check("a later change to " .. status .. " is left alone", asked(STATUS_WRITE) == 0, asked(STATUS_WRITE))
+        check("and the finish is let go after " .. status, waiting(plugin) == 0, waiting(plugin))
+    end
+
+    plugin = finishedOffline({ book = syncingBook() })
+    serve(LOOKUP, answered({ status = "reading", percentage = 0.1, status_changed_at = os.time() + HOUR }))
+    plugin:sendPendingFinishes()
+
+    check("a re-read started since is not finished", asked(STATUS_WRITE) == 0, asked(STATUS_WRITE))
+    check("and the finish is let go", waiting(plugin) == 0, waiting(plugin))
+
+    plugin = finishedOffline({ book = syncingBook() })
+    serve(LOOKUP, answered({ status = "reading", percentage = 0.97, status_changed_at = os.time() + HOUR }))
+    serve(STATUS_WRITE, answered({ status = "read" }))
+    plugin:sendPendingFinishes()
+
+    check("a book this sync has only just moved to reading is finished", asked(STATUS_WRITE) == 1, asked(STATUS_WRITE))
+
+    local keeps = {
+        ["Seekquel cannot be reached"] = { unreachable },
+        ["the file is not linked yet"] = { answers(200, { data = { book = dkjson.null } }) },
+        ["syncing is off for the book"] = { answers(200, { data = { book = pausedBook() } }) },
+        ["the finish itself fails"] = { answered({ status = "reading" }), answers(500, { error = "server" }) },
+        ["syncing went off in between"] = { answered({ status = "reading" }), answers(200, DISCARDED) },
+    }
+
+    for reason, routes in pairs(keeps) do
+        plugin = finishedOffline({ book = syncingBook() })
+        serve(LOOKUP, routes[1])
+        serve(STATUS_WRITE, routes[2])
+        plugin:sendPendingFinishes()
+
+        check("it keeps waiting when " .. reason, waiting(plugin) == 1, waiting(plugin))
+    end
+
+    plugin = connected({ book = syncingBook() })
+    plugin.settings:toggle("finish_at_end", true)
+    plugin:onEndOfBook()
+
+    check("nothing is kept with the switch off", waiting(plugin) == 0, waiting(plugin))
+
+    plugin = connected({ book = syncingBook() })
+    for index = 1, 4 do
+        plugin.settings:addPendingFinish("unlinked-" .. index, os.time())
+    end
+    plugin.settings:addPendingFinish(DIGEST, os.time())
+    for index = 1, 4 do
+        serve("GET /documents/unlinked-" .. index, answers(200, { data = { book = dkjson.null } }))
+    end
+    serve(LOOKUP, answered({ status = "reading" }))
+    serve(STATUS_WRITE, answered({ status = "read" }))
+    plugin:sendPendingFinishes()
+    check("three are tried in one go", #server.calls == 3, #server.calls)
+    plugin:sendPendingFinishes()
+    check("books that cannot be finished do not hold back the rest", asked(STATUS_WRITE) == 1, asked(STATUS_WRITE))
+    check("and they keep waiting", waiting(plugin) == 4, waiting(plugin))
+
+    plugin = finishedOffline({ book = syncingBook() })
+    serve(LOOKUP, answers(401, { error = "unauthorized" }))
+    plugin:sendPendingFinishes()
+
+    check("a refused key disconnects", plugin.settings:isConnected() == false, tostring(plugin.settings:isConnected()))
+    check("but keeps the finish", waiting(plugin) == 1, waiting(plugin))
+
+    plugin.settings:disconnect()
+    check("disconnecting by hand clears it", waiting(plugin) == 0, waiting(plugin))
+end
+
 step("Any other refusal leaves the connection alone")
 
 do

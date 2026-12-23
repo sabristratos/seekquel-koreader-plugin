@@ -36,7 +36,7 @@ new folder across the same way you installed it.
 | --- | --- |
 | Your place in a book | Every 20 pages, every 15 minutes, and when you close it |
 | How long you read | Per day, from KOReader's own reading statistics |
-| Books you finish | When you reach the end, unless you turn that off |
+| Books you finish | When you turn past the last page, or the next time you are online, unless you turn that off |
 | Highlights and notes | When it syncs, unless you turn that off |
 | Updates and feelings you write | When you post them, or the next time you are online |
 | Status and star rating | When you change them in KOReader |

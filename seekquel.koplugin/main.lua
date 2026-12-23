@@ -34,7 +34,7 @@ local Seekquel = WidgetContainer:extend({
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.20.2"
+local VERSION = "1.20.3"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -95,6 +95,8 @@ local NO_STATUS = "none"
 
 local FINISHED_STATUS = KOREADER_STATUSES.complete
 
+local READING_STATUS = KOREADER_STATUSES.reading
+
 local ON_HOLD_STATUS = KOREADER_STATUSES.abandoned
 
 local ON_HOLD_STATUS_BEFORE_1_16 = "did_not_finish"
@@ -116,6 +118,9 @@ local SYNC_ON_CONFIRMATION = _("Seekquel is syncing this book again.")
 local RATINGS = { 1, 2, 3, 4, 5 }
 
 local NO_RATING = 0
+
+local MAX_FINISHES_PER_RUN = 3
+local FINISH_PLACE_TOLERANCE = 0.05
 
 local SWITCHES = {
     { key = "send_reading_time", default = true, label = _("Send reading time") },
@@ -868,19 +873,84 @@ function Seekquel:resumeSyncing()
 end
 
 function Seekquel:onEndOfBook()
+    if self.digest == nil or not self.api:isConfigured() then
+        return
+    end
+
     if not self.settings:isEnabled("finish_at_end", true) then
         return
     end
 
-    self:whenOnline(function()
-        if self.digest and self:isLinked() then
-            local state = self.api:setStatus(self.digest, "read")
+    self.settings:addPendingFinish(self.digest, os.time())
 
-            if state ~= nil then
-                self:adoptDocument(self.digest, state)
-            end
-        end
+    self:whenOnline(function()
+        self:sendPendingFinishes()
     end)
+end
+
+function Seekquel:sendPendingFinishes()
+    local finishes = self.settings:pendingFinishes()
+
+    if #finishes == 0 then
+        return
+    end
+
+    local untried, unanswered = {}, {}
+
+    for index, finish in ipairs(finishes) do
+        if index > MAX_FINISHES_PER_RUN then
+            table.insert(untried, finish)
+        elseif not self:settleFinish(finish) then
+            table.insert(unanswered, finish)
+        end
+    end
+
+    for _index, finish in ipairs(unanswered) do
+        table.insert(untried, finish)
+    end
+
+    self.settings:setPendingFinishes(untried)
+end
+
+function Seekquel:settleFinish(finish)
+    local state = self.api:document(finish.digest)
+
+    if type(state) ~= "table" or type(state.book) ~= "table" or state.book.device_sync_paused == true then
+        return false
+    end
+
+    if not self:finishStillStands(state, finish.finished_at) then
+        return true
+    end
+
+    local updated, discarded = self.api:setStatus(finish.digest, FINISHED_STATUS)
+
+    if updated == nil then
+        return false
+    end
+
+    if finish.digest == self.digest then
+        self:adoptDocument(finish.digest, updated)
+    end
+
+    return not discarded
+end
+
+function Seekquel:finishStillStands(state, finished_at)
+    local changed_at = self:statusChangedAt(state)
+
+    if changed_at == nil or changed_at <= finished_at then
+        return true
+    end
+
+    if state.book.status ~= READING_STATUS then
+        return false
+    end
+
+    local book_place = tonumber(state.book.percentage)
+    local file_place = tonumber(state.percentage)
+
+    return book_place ~= nil and file_place ~= nil and book_place >= file_place - FINISH_PLACE_TOLERANCE
 end
 
 function Seekquel:onNetworkConnected()
@@ -1044,6 +1114,10 @@ function Seekquel:pushNow(asked_for, leaving, continuing, prepared, completed)
 
         if self:hasBudget() then
             self:sendRatingChange(digest)
+        end
+
+        if not leaving and self:hasBudget() then
+            self:sendPendingFinishes()
         end
 
         if not leaving and self:hasBudget() then
@@ -2807,9 +2881,11 @@ function Seekquel:forgetRefusedKey()
 
     logger.warn("Seekquel: the key was refused, forgetting it")
     local waiting = self:outbox()
+    local finishes = self.settings:pendingFinishes()
     local refused = self.settings:get("post_refused", {})
     self.settings:disconnect()
     self.settings:set("outbox", waiting)
+    self.settings:setPendingFinishes(finishes)
     self.settings:set("post_refused", refused)
     self.document_state = nil
     self:notify(_("Disconnected from Seekquel. Connect again from the Seekquel menu."))

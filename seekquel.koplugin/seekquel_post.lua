@@ -465,7 +465,7 @@ function Post:sendOutbox(asked)
 end
 
 function Post:scheduleOutbox()
-    if self.outbox_scheduled or #self:outbox() == 0 then
+    if self.outbox_scheduled or (#self:outbox() == 0 and #self.settings:pendingFinishes() == 0) then
         return
     end
 
@@ -474,6 +474,7 @@ function Post:scheduleOutbox()
     self:scheduleTask(self.OUTBOX_DELAY_SECONDS, function()
         self.outbox_scheduled = false
         self:whenOnline(function()
+            self:sendPendingFinishes()
             self:sendOutbox(false)
         end)
     end)

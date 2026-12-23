@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.3] - 2026-12-24
+
+### Fixed
+
+- **A book you finish without Wi-Fi is marked as read once you are back online.** Turning past the
+  last page only counted if the e-reader was connected at that moment, so a book finished offline
+  stayed on Reading at 100%. The finish is now kept on the device and sent the next time it
+  connects, even if you have closed the book. If you changed the book's status in Seekquel in the
+  meantime, your change stays.
+
 ## [1.20.2] - 2026-12-22
 
 ### Fixed

@@ -96,6 +96,7 @@ function Settings:disconnect()
     self:set("post_draft", nil)
     self:set("post_refused", nil)
     self:set("outbox", nil)
+    self:set("pending_finishes", nil)
 
     for _index, key in ipairs(PER_BOOK_KEYS) do
         self:set(key, nil)
@@ -473,6 +474,27 @@ function Settings:setStatusMark(digest, changed_at)
     local marks = self:get("status_mark", {})
     marks[digest] = changed_at
     self:set("status_mark", marks)
+end
+
+function Settings:pendingFinishes()
+    return self:get("pending_finishes", {})
+end
+
+function Settings:setPendingFinishes(finishes)
+    self:set("pending_finishes", finishes)
+end
+
+function Settings:addPendingFinish(digest, finished_at)
+    local finishes = {}
+
+    for _index, finish in ipairs(self:pendingFinishes()) do
+        if finish.digest ~= digest then
+            table.insert(finishes, finish)
+        end
+    end
+
+    table.insert(finishes, { digest = digest, finished_at = finished_at })
+    self:setPendingFinishes(finishes)
 end
 
 function Settings:sentHighlights(digest)
