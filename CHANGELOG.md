@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Highlights from your other devices can show up here (beta).** If you are a beta tester, turn
+  on "Show highlights from your other devices" in the add-on's settings, or from the app, and a
+  passage you mark in Readest or on another e-reader is highlighted here too, with your comment
+  and its color. It works when both devices have the same EPUB file. New highlights arrive when
+  you open the book or tap Sync now. If you delete one here, it stays deleted here. If you delete
+  one in Seekquel, the copy here goes too, and a highlight you made on this device is never
+  removed.
+
 ## [1.21.0] - 2026-12-24
 
 ### Added

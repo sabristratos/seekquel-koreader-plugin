@@ -108,6 +108,10 @@ under **Settings > Integrations > KOReader**. A change on the device applies rig
   here when you open the book or tap **Sync now**. Paused and Did not finish both show as On
   hold, and part stars round to the nearest whole star. A book you finish in Seekquel is marked
   finished here either way.
+- **Show highlights from your other devices** is in beta too, and off by default. Turn it on and
+  a passage you mark in Readest or on another e-reader is highlighted here when you open the book
+  or tap **Sync now**. Both devices need the same EPUB file. Deleting one here keeps it off this
+  device only, and highlights you made here are never removed.
 - **Sync while reading** off means it only syncs when you close a book.
 - **Send highlights automatically** off keeps highlights on the device until you tap
   **Sync now**.

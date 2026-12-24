@@ -56,6 +56,7 @@ preload("ui/uimanager", {
         table.insert(recorder.scheduled, { seconds = seconds, task = task })
     end,
     unschedule = function() end,
+    setDirty = function() end,
 })
 
 local WidgetContainer = {}

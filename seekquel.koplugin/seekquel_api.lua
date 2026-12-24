@@ -323,4 +323,15 @@ function Api:pushHighlights(digest, highlights, timeout)
     return self:request("POST", "/highlights", { document = digest, highlights = highlights }, nil, timeout or UPLOAD_TIMEOUT)
 end
 
+function Api:exchangeHighlights(digest, keys, complete)
+    return self:request("POST", "/documents/" .. digest .. "/highlights/exchange", {
+        keys = keys,
+        keys_complete = complete,
+    }, nil, UPLOAD_TIMEOUT)
+end
+
+function Api:acknowledgeHighlights(digest, receipt)
+    return self:request("POST", "/documents/" .. digest .. "/highlights/received", receipt, nil, UPLOAD_TIMEOUT)
+end
+
 return Api

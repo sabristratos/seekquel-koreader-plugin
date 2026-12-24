@@ -16,6 +16,7 @@ local T = require("ffi/util").template
 local Annotations = require("seekquel_annotations")
 local Api = require("seekquel_api")
 local Chapters = require("seekquel_chapters")
+local Incoming = require("seekquel_incoming")
 local Metadata = require("seekquel_metadata")
 local PairingDialog = require("seekquel_pairing")
 local Library = require("seekquel_library")
@@ -31,10 +32,11 @@ local Seekquel = WidgetContainer:extend({
     is_doc_only = false,
 })
 
+Incoming.attach(Seekquel)
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.21.0"
+local VERSION = "1.22.0"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -136,6 +138,7 @@ local SWITCHES = {
     { key = "send_highlights", default = true, label = _("Send highlights and notes") },
     { key = "send_status", default = true, label = _("Send status changes from this device") },
     { key = "receive_status", default = false, offered = "changes_offered", label = _("Update status and rating from Seekquel") },
+    { key = "receive_highlights", default = false, offered = "highlights_offered", label = _("Show highlights from your other devices") },
     { key = "finish_at_end", default = true, label = _("Mark finished at the end of a book") },
     { key = "auto_sync", default = true, label = _("Sync while reading") },
     { key = "auto_sync_highlights", default = true, label = _("Send highlights automatically") },
@@ -306,7 +309,10 @@ function Seekquel:scheduleOpeningSync(digest)
 
             self:scheduleOutbox()
 
-            self:announceSeekquelChanges(self:applySeekquelChanges(digest, state))
+            local changes = self:applySeekquelChanges(digest, state)
+
+            self:beginRun()
+            self:announceSeekquelChanges(self:joinChanges(changes, self:receiveHighlights(digest)))
 
             if state ~= nil and self:isPaused() then
                 self:remindPaused()
@@ -660,10 +666,13 @@ function Seekquel:rememberChangesOffered(state)
         return
     end
 
-    local offered = state.book.changes_to_device == true
+    self:rememberOffered("changes_offered", state.book.changes_to_device == true)
+    self:rememberOffered("highlights_offered", state.book.highlights_to_device == true)
+end
 
-    if self.settings:isEnabled("changes_offered", false) ~= offered then
-        self.settings:set("changes_offered", offered)
+function Seekquel:rememberOffered(key, offered)
+    if self.settings:isEnabled(key, false) ~= offered then
+        self.settings:set(key, offered)
     end
 end
 
@@ -1160,6 +1169,10 @@ function Seekquel:pushNow(asked_for, leaving, continuing, prepared, completed)
             self:sendFileMetadata()
         end
 
+        if completed ~= nil then
+            changes = self:joinChanges(changes, self:receiveHighlights(digest))
+        end
+
         self.settings:recordSync(sent)
 
         if completed ~= nil then
@@ -1372,6 +1385,14 @@ function Seekquel:announceSeekquelChanges(changes)
     if changes ~= nil then
         self:notify(changes)
     end
+end
+
+function Seekquel:joinChanges(first, second)
+    if first == nil or second == nil then
+        return first or second
+    end
+
+    return first .. "\n" .. second
 end
 
 function Seekquel:receivesChanges(state)
