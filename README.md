@@ -37,7 +37,7 @@ new folder across the same way you installed it.
 | Your place in a book | Every 20 pages, every 15 minutes, and when you close it |
 | How long you read | Per day, from KOReader's own reading statistics |
 | Books you finish | When you turn past the last page, or the next time you are online, unless you turn that off |
-| Highlights and notes | When it syncs, unless you turn that off |
+| Highlights and notes, with their place in the file | When it syncs, unless you turn that off |
 | Updates and feelings you write | When you post them, or the next time you are online |
 | Status and star rating | When you change them in KOReader |
 | The book file's details | Once per file: description, ISBN, language, subjects, length and contents |
@@ -103,6 +103,11 @@ under **Settings > Integrations > KOReader**. A change on the device applies rig
 - **Send status changes from this device** sends the status you set in KOReader: Finished
   becomes Read, On hold becomes Paused. Stars you give on KOReader's status page go too.
   A rating you already set in Seekquel isn't replaced by an older star.
+- **Update status and rating from Seekquel** is in beta, so only beta testers see it for now,
+  and it is off by default. Turn it on and a status or rating you change in Seekquel shows up
+  here when you open the book or tap **Sync now**. Paused and Did not finish both show as On
+  hold, and part stars round to the nearest whole star. A book you finish in Seekquel is marked
+  finished here either way.
 - **Sync while reading** off means it only syncs when you close a book.
 - **Send highlights automatically** off keeps highlights on the device until you tap
   **Sync now**.

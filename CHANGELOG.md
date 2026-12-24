@@ -4,6 +4,24 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.21.0] - Unreleased
+
+### Added
+
+- **Status and rating can come back from Seekquel (beta).** If you are a beta tester, turn on "Update status and rating from
+  Seekquel" in the add-on's settings, or from the app, and a book you mark as reading, paused or
+  did not finish in Seekquel changes here too, along with its star rating. It is off until you
+  turn it on. Paused and did not finish both show as On hold, and part stars round to the nearest
+  whole star without changing your rating in Seekquel. If you changed the book here and it has not
+  been sent yet, your change here is kept.
+- **Sync now picks up changes made in Seekquel.** Until now they arrived only when you opened the
+  book.
+
+### Changed
+
+- **Highlights are sent with their exact place in the file.** Highlights already in Seekquel are
+  sent once more to add it, without making copies.
+
 ## [1.20.3] - 2026-12-24
 
 ### Fixed

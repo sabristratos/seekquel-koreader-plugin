@@ -23,6 +23,7 @@ local PER_BOOK_KEYS = {
     "status_seen",
     "status_mark",
     "rating_seen",
+    "rating_held",
     "reading_summaries",
     "resume_dismissed",
     "sync_paused",
@@ -91,6 +92,7 @@ function Settings:disconnect()
     self:set("statistics_plugin", nil)
     self:set("last_device_report_at", nil)
     self:set("reading_snapshot", nil)
+    self:set("changes_offered", nil)
     self:set("update_offered", nil)
     self:set("update_attempt", nil)
     self:set("post_draft", nil)
@@ -462,6 +464,18 @@ function Settings:markRating(digest, rating)
     local seen = self:get("rating_seen", {})
     seen[digest] = rating
     self:set("rating_seen", seen)
+end
+
+function Settings:heldRating(digest)
+    local held = self:get("rating_held", {})
+
+    return held[digest]
+end
+
+function Settings:markHeldRating(digest, rating)
+    local held = self:get("rating_held", {})
+    held[digest] = rating
+    self:set("rating_held", held)
 end
 
 function Settings:statusMark(digest)

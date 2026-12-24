@@ -34,7 +34,7 @@ local Seekquel = WidgetContainer:extend({
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.20.3"
+local VERSION = "1.21.0"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -101,6 +101,13 @@ local ON_HOLD_STATUS = KOREADER_STATUSES.abandoned
 
 local ON_HOLD_STATUS_BEFORE_1_16 = "did_not_finish"
 
+local APPLIED_STATUSES = {
+    read = { key = "complete", text = _("Marked as finished here, as it is in Seekquel.") },
+    reading = { key = "reading", text = _("Marked as reading here, as it is in Seekquel.") },
+    paused = { key = "abandoned", text = _("Put on hold here, as it is in Seekquel.") },
+    did_not_finish = { key = "abandoned", text = _("Put on hold here, as you did not finish it in Seekquel.") },
+}
+
 local NOT_LINKED_TEXT = _("Nothing is sent for this book until you tell Seekquel which book it is.")
 local STILL_WAITING_TEXT = _("Some reading is still waiting to sync.")
 local PAUSED_TEXT = _("Syncing is switched off for this book in Seekquel, so nothing is kept for it.")
@@ -119,6 +126,8 @@ local RATINGS = { 1, 2, 3, 4, 5 }
 
 local NO_RATING = 0
 
+local NEVER_CHANGED = 0
+
 local MAX_FINISHES_PER_RUN = 3
 local FINISH_PLACE_TOLERANCE = 0.05
 
@@ -126,6 +135,7 @@ local SWITCHES = {
     { key = "send_reading_time", default = true, label = _("Send reading time") },
     { key = "send_highlights", default = true, label = _("Send highlights and notes") },
     { key = "send_status", default = true, label = _("Send status changes from this device") },
+    { key = "receive_status", default = false, offered = "changes_offered", label = _("Update status and rating from Seekquel") },
     { key = "finish_at_end", default = true, label = _("Mark finished at the end of a book") },
     { key = "auto_sync", default = true, label = _("Sync while reading") },
     { key = "auto_sync_highlights", default = true, label = _("Send highlights automatically") },
@@ -296,7 +306,7 @@ function Seekquel:scheduleOpeningSync(digest)
 
             self:scheduleOutbox()
 
-            self:applyFinishedStatus(digest, state)
+            self:announceSeekquelChanges(self:applySeekquelChanges(digest, state))
 
             if state ~= nil and self:isPaused() then
                 self:remindPaused()
@@ -634,7 +644,27 @@ end
 function Seekquel:adoptDocument(digest, state)
     self.document_state = state
     self:rememberPaused(digest, state)
+    self:rememberChangesOffered(state)
+    self:rememberFirstStatus(digest, state)
     self:rememberPostOptions(digest, state)
+end
+
+function Seekquel:rememberFirstStatus(digest, state)
+    if type(state.book) == "table" and self.settings:statusMark(digest) == nil then
+        self.settings:setStatusMark(digest, self:statusChangedAt(state) or NEVER_CHANGED)
+    end
+end
+
+function Seekquel:rememberChangesOffered(state)
+    if type(state.book) ~= "table" then
+        return
+    end
+
+    local offered = state.book.changes_to_device == true
+
+    if self.settings:isEnabled("changes_offered", false) ~= offered then
+        self.settings:set("changes_offered", offered)
+    end
 end
 
 function Seekquel:rememberPaused(digest, state)
@@ -1108,6 +1138,12 @@ function Seekquel:pushNow(asked_for, leaving, continuing, prepared, completed)
             self:checkDocument(digest)
         end
 
+        local changes = nil
+
+        if completed ~= nil and self.document_loads ~= loads then
+            changes = self:applySeekquelChanges(digest, self.document_state)
+        end
+
         if self:hasBudget() then
             self:sendStatusChange(digest)
         end
@@ -1127,7 +1163,7 @@ function Seekquel:pushNow(asked_for, leaving, continuing, prepared, completed)
         self.settings:recordSync(sent)
 
         if completed ~= nil then
-            completed(sent, self.document_loads ~= loads)
+            completed(sent, self.document_loads ~= loads, changes)
         end
     end
 
@@ -1249,15 +1285,20 @@ function Seekquel:sendRatingChange(digest)
         return
     end
 
-    if seen == rating then
-        return
-    end
-
     local book = self:book()
     local held = book and tonumber(book.rating) or nil
 
+    if seen == rating then
+        if self.settings:heldRating(digest) == nil then
+            self.settings:markHeldRating(digest, self:ratingKey(held))
+        end
+
+        return
+    end
+
     if held == rating or (seen == nil and held ~= nil) then
         self.settings:markRating(digest, rating)
+        self.settings:markHeldRating(digest, self:ratingKey(held))
 
         return
     end
@@ -1279,6 +1320,7 @@ function Seekquel:sendRatingChange(digest)
     end
 
     self.settings:markRating(digest, rating)
+    self.settings:markHeldRating(digest, self:ratingKey(state.book and state.book.rating) or self:ratingKey(rating))
 end
 
 function Seekquel:statusChangedAt(state)
@@ -1297,54 +1339,250 @@ function Seekquel:recordStatusMark(digest, state)
     end
 end
 
-function Seekquel:applyFinishedStatus(digest, state)
-    local changed_at = self:statusChangedAt(state)
-
-    if changed_at == nil or self.digest ~= digest then
+function Seekquel:applySeekquelChanges(digest, state)
+    if type(state) ~= "table" or type(state.book) ~= "table" then
         return
     end
 
+    if self.digest ~= digest or state.book.device_sync_paused == true then
+        return
+    end
+
+    local changes = {}
+    local status_change = self:applyStatus(digest, state)
+
+    if status_change ~= nil then
+        table.insert(changes, status_change)
+    end
+
+    local rating_change = self:receivesChanges(state) and self:applyRating(digest, state) or nil
+
+    if rating_change ~= nil then
+        table.insert(changes, rating_change)
+    end
+
+    if #changes == 0 then
+        return nil
+    end
+
+    return table.concat(changes, "\n")
+end
+
+function Seekquel:announceSeekquelChanges(changes)
+    if changes ~= nil then
+        self:notify(changes)
+    end
+end
+
+function Seekquel:receivesChanges(state)
+    return state.book.changes_to_device == true and self.settings:isEnabled("receive_status", false)
+end
+
+function Seekquel:applyStatus(digest, state)
+    local changed_at = self:statusChangedAt(state) or NEVER_CHANGED
     local mark = self.settings:statusMark(digest)
 
     if mark == nil then
         self.settings:setStatusMark(digest, changed_at)
 
-        return
+        return nil
     end
 
-    if changed_at <= mark or state.book.status ~= FINISHED_STATUS then
-        return
+    local status = state.book.status
+    local applied = APPLIED_STATUSES[status]
+
+    if changed_at <= mark or applied == nil then
+        return nil
+    end
+
+    local receives = self:receivesChanges(state)
+
+    if status ~= FINISHED_STATUS and not receives then
+        return nil
     end
 
     local device_status = self:documentStatus()
 
-    if device_status == nil or self.settings:lastStatus(digest) ~= device_status then
-        return
+    if device_status == nil or self:statusIsUnsent(digest, device_status, receives) then
+        return nil
     end
 
-    if device_status == FINISHED_STATUS then
+    return self:showStatusHere(digest, status, changed_at)
+end
+
+function Seekquel:statusIsUnsent(digest, device_status, receives)
+    if receives and not self.settings:isEnabled("send_status", true) then
+        return false
+    end
+
+    local seen = self.settings:lastStatus(digest)
+
+    if seen == ON_HOLD_STATUS_BEFORE_1_16 then
+        seen = ON_HOLD_STATUS
+    end
+
+    return seen ~= device_status
+end
+
+function Seekquel:showStatusHere(digest, status, changed_at)
+    local applied = APPLIED_STATUSES[status]
+    local device_status = self:documentStatus()
+
+    if applied == nil or device_status == nil then
+        return nil
+    end
+
+    local wanted = KOREADER_STATUSES[applied.key]
+
+    if device_status == wanted then
+        self.settings:markStatus(digest, wanted)
         self.settings:setStatusMark(digest, changed_at)
 
-        return
+        return nil
     end
 
-    local status = self.ui and self.ui.status
+    local ok, reason
+
+    if status == FINISHED_STATUS then
+        ok, reason = self:markFinishedHere()
+    else
+        ok, reason = self:writeSummary("status", applied.key)
+    end
+
+    if not ok or self:documentStatus() ~= wanted then
+        logger.warn("Seekquel: could not change the status in KOReader", reason)
+
+        return nil
+    end
+
+    self.settings:markStatus(digest, wanted)
+    self.settings:setStatusMark(digest, changed_at)
+
+    return applied.text
+end
+
+function Seekquel:markFinishedHere()
+    local status = self.ui.status
 
     if type(status) ~= "table" or type(status.markBook) ~= "function" then
+        return false, "no book status screen"
+    end
+
+    return pcall(function()
+        status:markBook(true)
+        self.ui.doc_settings:flush()
+    end)
+end
+
+function Seekquel:applyRating(digest, state)
+    local held = self:ratingKey(state.book.rating)
+    local known = self.settings:heldRating(digest)
+
+    if held == nil or held == known then
+        return nil
+    end
+
+    local rating = self:documentRating()
+    local seen = self.settings:lastRating(digest)
+
+    if rating ~= nil and seen ~= nil and seen ~= rating and self.settings:isEnabled("send_status", true) then
+        return nil
+    end
+
+    local removed_here = rating == nil and seen ~= nil and seen ~= NO_RATING
+
+    if known == nil and (rating ~= nil or removed_here) then
+        self.settings:markHeldRating(digest, held)
+
+        if seen == nil then
+            self.settings:markRating(digest, rating)
+        end
+
+        return nil
+    end
+
+    return self:showRatingHere(digest, state.book.rating)
+end
+
+function Seekquel:showRatingHere(digest, held)
+    local stars = self:nearestStars(held)
+    local rating = self:documentRating()
+
+    if rating ~= stars then
+        local ok, reason = self:writeSummary("rating", stars)
+
+        if not ok or self:documentRating() ~= stars then
+            logger.warn("Seekquel: could not change the rating in KOReader", reason)
+
+            return nil
+        end
+    end
+
+    self.settings:markRating(digest, stars)
+    self.settings:markHeldRating(digest, self:ratingKey(held))
+
+    if rating == stars then
+        return nil
+    end
+
+    return T(_("Rated %1 of 5 here, to match Seekquel."), tostring(stars))
+end
+
+function Seekquel:ratingKey(rating)
+    local value = tonumber(rating)
+
+    if value == nil or value <= NO_RATING then
+        return nil
+    end
+
+    return string.format("%.2f", value)
+end
+
+function Seekquel:nearestStars(rating)
+    local stars = math.floor(tonumber(rating) + 0.5)
+
+    return math.max(RATINGS[1], math.min(RATINGS[#RATINGS], stars))
+end
+
+function Seekquel:writeSummary(field, value)
+    local doc_settings = self.ui.doc_settings
+
+    if doc_settings == nil then
+        return false, "no book settings"
+    end
+
+    local ok, reason = pcall(function()
+        local summary = doc_settings:readSetting("summary")
+
+        if type(summary) ~= "table" then
+            summary = {}
+        end
+
+        summary[field] = value
+        summary.modified = os.date("%Y-%m-%d")
+        doc_settings:saveSetting("summary", summary)
+        doc_settings:flush()
+    end)
+
+    if ok then
+        self:refreshBookList(field, value)
+    end
+
+    return ok, reason
+end
+
+function Seekquel:refreshBookList(field, value)
+    local loaded, BookList = pcall(require, "ui/widget/booklist")
+
+    if not loaded or type(BookList) ~= "table" or type(BookList.setBookInfoCacheProperty) ~= "function" then
         return
     end
 
-    local ok, result = pcall(status.markBook, status, true)
+    local file = self.ui.document and self.ui.document.file
 
-    if not ok or self:documentStatus() ~= FINISHED_STATUS then
-        logger.warn("Seekquel: could not mark the book finished in KOReader", result)
-
-        return
+    if file ~= nil then
+        pcall(BookList.setBookInfoCacheProperty, file, field, value)
     end
-
-    self.settings:markStatus(digest, FINISHED_STATUS)
-    self.settings:setStatusMark(digest, changed_at)
-    self:notify(_("Marked as finished here, as it is in Seekquel."))
 end
 
 function Seekquel:allHighlights()
@@ -1405,7 +1643,7 @@ function Seekquel:syncNow()
 
     self.api:clearBackoff()
 
-    self:pushNow(true, false, false, nil, function(synced, confirmed)
+    self:pushNow(true, false, false, nil, function(synced, confirmed, changes)
         self.manual_sync_at = os.time()
 
         if not self:isLinked() then
@@ -1413,11 +1651,9 @@ function Seekquel:syncNow()
         elseif self:isPaused() then
             self:notify(confirmed and PAUSED_TEXT or PAUSED_UNCONFIRMED_TEXT)
         elseif self.settings:isEnabled("show_reading_summary", true) then
-            self:showReadingSummary(synced)
-        elseif synced then
-            self:notify(_("Sync complete."))
+            self:showReadingSummary(synced, changes)
         else
-            self:notify(STILL_WAITING_TEXT)
+            self:notify(self:withChanges(synced and _("Sync complete.") or STILL_WAITING_TEXT, changes))
         end
     end)
 end
@@ -1526,10 +1762,18 @@ function Seekquel:readingSummary()
     return summary, state
 end
 
-function Seekquel:showReadingSummary(synced)
+function Seekquel:showReadingSummary(synced, changes)
     local summary, state = self:readingSummary()
 
-    self:notify(Recap.reading(summary, state, synced))
+    self:notify(self:withChanges(Recap.reading(summary, state, synced), changes))
+end
+
+function Seekquel:withChanges(text, changes)
+    if changes == nil then
+        return text
+    end
+
+    return text .. "\n\n" .. changes
 end
 
 function Seekquel:showAccountSnapshot()
@@ -2451,23 +2695,33 @@ function Seekquel:setRating(rating, confirmation)
             return
         end
 
+        if self:choiceReachesThisBook(digest, state) and self:ratingKey(state.book.rating) ~= nil then
+            self:showRatingHere(digest, state.book.rating)
+        end
+
         self:notify(confirmation)
     end)
+end
+
+function Seekquel:choiceReachesThisBook(digest, state)
+    return self.digest == digest and type(state.book) == "table" and self:receivesChanges(state)
 end
 
 function Seekquel:settingsItems()
     local items = {}
 
     for _index, switch in ipairs(SWITCHES) do
-        table.insert(items, {
-            text = switch.label,
-            checked_func = function()
-                return self.settings:isEnabled(switch.key, switch.default)
-            end,
-            callback = function()
-                self.settings:toggle(switch.key, switch.default)
-            end,
-        })
+        if switch.offered == nil or self.settings:isEnabled(switch.offered, false) then
+            table.insert(items, {
+                text = switch.label,
+                checked_func = function()
+                    return self.settings:isEnabled(switch.key, switch.default)
+                end,
+                callback = function()
+                    self.settings:toggle(switch.key, switch.default)
+                end,
+            })
+        end
     end
 
     table.insert(items, {
@@ -2743,6 +2997,7 @@ function Seekquel:link(work_id, confirmation)
         self.document_state = state
         self.settings:forgetBook(digest)
         self:rememberPaused(digest, state)
+        self:rememberFirstStatus(digest, state)
         self.pushed_progress = nil
         self:observeStatus(digest)
         self:notify(confirmation)
@@ -2775,6 +3030,11 @@ function Seekquel:setStatus(status, label)
         end
 
         self:recordStatusMark(digest, state)
+
+        if self:choiceReachesThisBook(digest, state) then
+            self:showStatusHere(digest, state.book.status, self:statusChangedAt(state) or NEVER_CHANGED)
+        end
+
         self:notify(T(_("Marked as %1."), label))
     end)
 end

@@ -4,6 +4,8 @@ local Annotations = {}
 Annotations.__index = Annotations
 
 local MAX_HIGHLIGHTS = 500
+local XPOINTER_FORMAT = "xpointer"
+local PDF_FORMAT = "pdf"
 
 function Annotations:new()
     return setmetatable({}, self)
@@ -37,6 +39,10 @@ function Annotations:fingerprint(payload)
         parts = parts .. "|" .. tostring(payload.color)
     end
 
+    if payload.pos_format ~= nil then
+        parts = parts .. "|" .. payload.pos_format .. "|" .. payload.pos0 .. "|" .. tostring(payload.pos1 or "")
+    end
+
     return md5(parts)
 end
 
@@ -48,6 +54,8 @@ function Annotations:isHighlight(annotation)
 end
 
 function Annotations:toPayload(annotation)
+    local pos_format, pos0, pos1 = self:place(annotation)
+
     return {
         external_id = self:identify(annotation),
         text = annotation.text,
@@ -56,7 +64,27 @@ function Annotations:toPayload(annotation)
         page = tonumber(annotation.pageno),
         created_at = annotation.datetime,
         color = annotation.color,
+        pos_format = pos_format,
+        pos0 = pos0,
+        pos1 = pos1,
     }
+end
+
+function Annotations:place(annotation)
+    local format = type(annotation.pos0) == "table" and PDF_FORMAT or XPOINTER_FORMAT
+    local start = self:anchor(annotation.pos0)
+
+    if start == "" then
+        return nil
+    end
+
+    local finish = self:anchor(annotation.pos1)
+
+    if finish == "" then
+        finish = nil
+    end
+
+    return format, start, finish
 end
 
 function Annotations:anchor(value)

@@ -1223,4 +1223,573 @@ do
     end
 end
 
+local function shelved(summary, receive)
+    local plugin = build(true, true)
+    local cache = {}
+
+    plugin.settings:forgetBook(DIGEST)
+    plugin.settings:set("receive_status", receive)
+    plugin.hasBudget = function()
+        return true
+    end
+    plugin.ui.doc_settings = {
+        readSetting = function(_self, key)
+            return key == "summary" and summary or nil
+        end,
+        saveSetting = function(_self, key, value)
+            if key == "summary" then
+                summary = value
+            end
+        end,
+        flush = function() end,
+    }
+    plugin.ui.status = {
+        markBook = function()
+            summary.status = "complete"
+        end,
+    }
+    package.loaded["ui/widget/booklist"] = {
+        setBookInfoCacheProperty = function(_file, name, value)
+            cache[name] = value
+        end,
+    }
+
+    local writes = {}
+
+    plugin.api.setStatus = function(_self, _digest, status)
+        table.insert(writes, status)
+
+        return { book = { status = status, status_changed_at = 900 } }
+    end
+    plugin.api.setRating = function(_self, _digest, rating)
+        table.insert(writes, rating)
+
+        return { book = { rating = rating } }
+    end
+
+    local function arrive(book)
+        if book.changes_to_device == nil then
+            book.changes_to_device = true
+        end
+
+        plugin.document_state = { book = book }
+        plugin:announceSeekquelChanges(plugin:applySeekquelChanges(DIGEST, plugin.document_state))
+        plugin:sendStatusChange(DIGEST)
+        plugin:sendRatingChange(DIGEST)
+    end
+
+    return plugin, {
+        arrive = arrive,
+        writes = writes,
+        cache = cache,
+        summary = function()
+            return summary
+        end,
+    }
+end
+
+step("A status set in Seekquel reaches KOReader only when the reader asked for it")
+
+do
+    local plugin, device = shelved({ status = "reading" }, false)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    device.arrive({ status = "paused", status_changed_at = 200 })
+    check("switched off, a pause stays in Seekquel", device.summary().status == "reading", device.summary().status)
+
+    plugin.settings:set("receive_status", true)
+    device.arrive({ status = "paused", status_changed_at = 200 })
+    check("switched on, the same pause arrives as on hold", device.summary().status == "abandoned", device.summary().status)
+    check("the file browser is told", device.cache.status == "abandoned", device.cache.status)
+    check("the reader is told", lastMessage() == "Put on hold here, as it is in Seekquel.", lastMessage())
+
+    local spoke = saidSomething()
+    device.arrive({ status = "paused", status_changed_at = 200 })
+    check("it is said once", not spoke(), lastMessage())
+
+    device.arrive({ status = "reading", status_changed_at = 300 })
+    check("reading again arrives", device.summary().status == "reading", device.summary().status)
+
+    device.arrive({ status = "did_not_finish", status_changed_at = 400 })
+    check("did not finish shows as on hold", device.summary().status == "abandoned", device.summary().status)
+
+    device.arrive({ status = "want_to_read", status_changed_at = 500 })
+    check("want to read changes nothing", device.summary().status == "abandoned", device.summary().status)
+    check("nothing that arrived was sent back", #device.writes == 0, #device.writes)
+end
+
+step("A finish still arrives with the switch off")
+
+do
+    local plugin, device = shelved({ status = "reading" }, false)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    device.arrive({ status = "read", status_changed_at = 200 })
+
+    check("the book is finished here", device.summary().status == "complete", device.summary().status)
+    check("and is not sent back", #device.writes == 0, #device.writes)
+end
+
+step("A status changed on the device and not sent yet is kept")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    device.summary().status = "complete"
+    device.arrive({ status = "paused", status_changed_at = 200 })
+
+    check("the device keeps its own", device.summary().status == "complete", device.summary().status)
+    check("and sends it", device.writes[1] == "read", device.writes[1])
+end
+
+step("A rating set in Seekquel reaches KOReader without being sent back rounded")
+
+do
+    local plugin, device = shelved({ status = "reading" }, false)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ rating = 3.5 })
+    check("switched off, nothing arrives", device.summary().rating == nil, device.summary().rating)
+
+    plugin.settings:set("receive_status", true)
+    device.arrive({ rating = 3.5 })
+    check("an unrated book takes the nearest whole star", device.summary().rating == 4, device.summary().rating)
+    check("the file browser is told", device.cache.rating == 4, device.cache.rating)
+    check("the reader is told", lastMessage() == "Rated 4 of 5 here, to match Seekquel.", lastMessage())
+
+    local spoke = saidSomething()
+    device.arrive({ rating = 4.25 })
+    check("a change within the same star is silent", not spoke() and device.summary().rating == 4, lastMessage())
+
+    device.arrive({ rating = 0.25 })
+    check("the lowest rating is one star", device.summary().rating == 1, device.summary().rating)
+
+    device.arrive({ rating = 5 })
+    check("a later change arrives", device.summary().rating == 5, device.summary().rating)
+
+    device.arrive({ rating = nil })
+    check("a rating removed in Seekquel leaves this one alone", device.summary().rating == 5, device.summary().rating)
+    check("nothing was sent back", #device.writes == 0, #device.writes)
+end
+
+step("A rating given on the device is never overwritten before it is sent")
+
+do
+    local plugin, device = shelved({ status = "reading", rating = 2 }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ rating = 4 })
+    check("a first sight leaves both ratings alone", device.summary().rating == 2 and #device.writes == 0, device.summary().rating)
+
+    device.arrive({ rating = 4 })
+    check("and keeps leaving them alone", device.summary().rating == 2 and #device.writes == 0, device.summary().rating)
+
+    device.arrive({ rating = 5 })
+    check("a later change in Seekquel arrives", device.summary().rating == 5, device.summary().rating)
+
+    device.summary().rating = 3
+    device.arrive({ rating = 1 })
+    check("an unsent change here wins", device.summary().rating == 3 and device.writes[1] == 3, device.summary().rating)
+
+    device.summary().rating = nil
+    device.arrive({ rating = 3 })
+    check("a rating removed here does not come back", device.summary().rating == nil, device.summary().rating)
+end
+
+step("A rating sent before the switch was turned on can still be changed in Seekquel")
+
+do
+    local plugin, device = shelved({ status = "reading", rating = 4 }, false)
+
+    plugin:observeStatus(DIGEST)
+    plugin.settings:markRating(DIGEST, 4)
+    device.arrive({ rating = 4 })
+    plugin.settings:set("receive_status", true)
+    device.arrive({ rating = 2 })
+
+    check("it arrives", device.summary().rating == 2, device.summary().rating)
+end
+
+step("Nothing arrives for a book Seekquel is not syncing, or for another book")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    plugin:applySeekquelChanges(DIGEST, { book = { status = "paused", status_changed_at = 200, rating = 5, changes_to_device = true, device_sync_paused = true } })
+    plugin:applySeekquelChanges("another-book", { book = { status = "paused", status_changed_at = 200, rating = 5, changes_to_device = true } })
+    plugin:applySeekquelChanges(DIGEST, nil)
+
+    check("the status stays", device.summary().status == "reading", device.summary().status)
+    check("and so does the rating", device.summary().rating == nil, device.summary().rating)
+end
+
+step("A highlight carries the place it was marked, and gains it once if it was sent before")
+
+do
+    local plugin = build(true, true)
+    local annotation = {
+        drawer = "lighten",
+        text = "Ambition is not a dirty word.",
+        datetime = "2026-12-20 21:14:03",
+        pos0 = "/body/DocFragment[3]/body/p[12]/text().0",
+        pos1 = "/body/DocFragment[3]/body/p[12]/text().29",
+    }
+    local payload = plugin.annotations:toPayload(annotation)
+
+    check("the format is named", payload.pos_format == "xpointer", payload.pos_format)
+    check("both ends are sent", payload.pos0 == annotation.pos0 and payload.pos1 == annotation.pos1, payload.pos0)
+
+    local md5 = require("ffi/sha2").md5
+    plugin.settings:markHighlightsSent(DIGEST, { [payload.external_id] = md5(annotation.text .. "|") })
+
+    local pending, fingerprints = plugin:unsentHighlights(DIGEST, { payload })
+    check("one sent without a place goes again", #pending == 1, #pending)
+
+    plugin.settings:markHighlightsSent(DIGEST, fingerprints)
+    check("and only once", #plugin:unsentHighlights(DIGEST, { payload }) == 0)
+
+    local pdf = plugin.annotations:toPayload({
+        drawer = "lighten",
+        text = "A line in a PDF.",
+        datetime = "2026-12-20 21:14:03",
+        pos0 = { page = 4, x = 10.5, y = 20, zoom = 1 },
+        pos1 = { page = 4, x = 90, y = 20, zoom = 1 },
+    })
+    check("a PDF place is its page and point", pdf.pos_format == "pdf" and pdf.pos0 == "4,10.5,20" and pdf.pos1 == "4,90,20", pdf.pos0)
+
+    local bare = plugin.annotations:toPayload({ drawer = "lighten", text = "No place.", pageno = 3 })
+    check("a highlight with no place still goes", bare.text == "No place." and bare.pos_format == nil and bare.pos0 == nil, bare.pos_format)
+end
+
+step("Outside the beta nothing but a finish arrives, whatever the switch says")
+
+do
+    for _index, permitted in ipairs({ "closed", "older server" }) do
+        local plugin, device = shelved({ status = "reading" }, true)
+        local allowed = nil
+
+        if permitted == "closed" then
+            allowed = false
+        end
+
+        local function without(book)
+            book.changes_to_device = allowed
+            plugin.document_state = { book = book }
+            plugin:announceSeekquelChanges(plugin:applySeekquelChanges(DIGEST, plugin.document_state))
+        end
+
+        plugin:observeStatus(DIGEST)
+        without({ status = "reading", status_changed_at = 100 })
+        without({ status = "paused", status_changed_at = 200, rating = 5 })
+        check(permitted .. ": the status and rating stay",
+            device.summary().status == "reading" and device.summary().rating == nil, device.summary().status)
+
+        without({ status = "read", status_changed_at = 300 })
+        check(permitted .. ": a finish still arrives", device.summary().status == "complete", device.summary().status)
+    end
+end
+
+step("The switch is offered on the device only while Seekquel offers it")
+
+do
+    local plugin = build(true, true)
+
+    local function offered()
+        for _index, item in ipairs(plugin:settingsItems()) do
+            if item.text == "Update status and rating from Seekquel" then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    plugin.settings:set("changes_offered", nil)
+    check("not before the server has said so", not offered())
+
+    plugin:adoptDocument(DIGEST, { book = { changes_to_device = true } })
+    check("there once it has", offered())
+
+    plugin:adoptDocument(DIGEST, { match_status = "pending" })
+    check("a file with no book says nothing about it", offered())
+
+    plugin:adoptDocument(DIGEST, { book = {} })
+    check("gone when it stops", not offered())
+end
+
+step("A book whose status was never dated still takes its first change")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading" })
+    device.arrive({ status = "paused", status_changed_at = 100 })
+
+    check("the first dated change arrives", device.summary().status == "abandoned", device.summary().status)
+end
+
+step("An old finish never flips a book on first sight")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "read", status_changed_at = 100 })
+    device.arrive({ status = "read", status_changed_at = 100 })
+
+    check("the re-read stays on reading", device.summary().status == "reading", device.summary().status)
+    check("and nothing is sent", #device.writes == 0, #device.writes)
+end
+
+step("With sending off, a change made here does not block Seekquel for good")
+
+do
+    local plugin, device = shelved({ status = "reading", rating = 2 }, true)
+
+    plugin.settings:set("send_status", false)
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100, rating = 2 })
+    device.summary().status = "complete"
+    device.summary().rating = 5
+    device.arrive({ status = "reading", status_changed_at = 100, rating = 2 })
+    check("the change here stands until Seekquel changes",
+        device.summary().status == "complete" and device.summary().rating == 5, device.summary().status)
+
+    device.arrive({ status = "paused", status_changed_at = 200, rating = 3 })
+    check("then the newer status arrives", device.summary().status == "abandoned", device.summary().status)
+    check("and the newer rating", device.summary().rating == 3, device.summary().rating)
+    check("and nothing is sent", #device.writes == 0, #device.writes)
+
+    plugin.settings:set("send_status", true)
+end
+
+step("An On hold recorded before 1.16 is not mistaken for an unsent change")
+
+do
+    local plugin, device = shelved({ status = "abandoned" }, true)
+
+    plugin.settings:markStatus(DIGEST, "did_not_finish")
+    plugin.settings:setStatusMark(DIGEST, 100)
+    device.arrive({ status = "reading", status_changed_at = 200 })
+
+    check("reading arrives", device.summary().status == "reading", device.summary().status)
+    check("and is not sent back", #device.writes == 0, #device.writes)
+end
+
+step("Both sides reaching the same answer is silent")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+
+    local spoke = saidSomething()
+    device.arrive({ status = "reading", status_changed_at = 200 })
+    device.arrive({ status = "paused", status_changed_at = 300 })
+    device.arrive({ status = "did_not_finish", status_changed_at = 400 })
+    device.arrive({ status = "reading", status_changed_at = 350 })
+
+    check("an older answer arriving late changes nothing", device.summary().status == "abandoned", device.summary().status)
+    check("only the one real change was announced", spoke() and lastMessage() == "Put on hold here, as it is in Seekquel.",
+        lastMessage())
+end
+
+step("Values that are not a rating are ignored")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+
+    for _index, value in ipairs({ 0, "0.00", -1, "", "five", false, {}, function() end }) do
+        device.arrive({ rating = value })
+    end
+
+    check("none of them reaches the book", device.summary().rating == nil, tostring(device.summary().rating))
+
+    device.arrive({ rating = "3.50" })
+    check("a rating sent as text does", device.summary().rating == 4, tostring(device.summary().rating))
+end
+
+step("Every step of every rating scale lands on a whole star")
+
+do
+    local plugin = build(true, true)
+    local wrong = nil
+
+    for step_index = 1, 50 do
+        local rating = step_index / 10
+        local stars = plugin:nearestStars(rating)
+
+        if stars < 1 or stars > 5 or stars ~= math.floor(stars) or (rating >= 1 and math.abs(stars - rating) > 0.5001) then
+            wrong = rating
+        end
+    end
+
+    check("from a tenth to five", wrong == nil, wrong)
+end
+
+step("A book whose details cannot be written is left alone and tried again")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+
+    local working = plugin.ui.doc_settings.saveSetting
+    local flush = plugin.ui.doc_settings.flush
+    plugin.ui.doc_settings.readSetting = function()
+        return { status = "reading" }
+    end
+    plugin.ui.doc_settings.saveSetting = function()
+        error("read-only")
+    end
+
+    local spoke = saidSomething()
+    local ok = pcall(device.arrive, { status = "paused", status_changed_at = 200, rating = 4 })
+    check("a failed write is not an error on screen", ok and not spoke(), lastMessage())
+    check("and is not counted as done", plugin.settings:statusMark(DIGEST) == 100 and plugin.settings:heldRating(DIGEST) == nil,
+        plugin.settings:statusMark(DIGEST))
+
+    plugin.ui.doc_settings.saveSetting = working
+    plugin.ui.doc_settings.flush = flush
+    plugin.ui.doc_settings = nil
+    check("a book with no settings is no error", pcall(plugin.applySeekquelChanges, plugin, DIGEST,
+        { book = { status = "paused", status_changed_at = 300, rating = 4, changes_to_device = true } }))
+end
+
+step("KOReader without a book list to refresh still takes the change")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    package.loaded["ui/widget/booklist"] = nil
+    device.arrive({ status = "paused", status_changed_at = 200, rating = 4 })
+
+    check("both arrive", device.summary().status == "abandoned" and device.summary().rating == 4, device.summary().status)
+end
+
+step("A status or rating chosen in the Seekquel menu shows in KOReader too")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+    local answer = { status = "paused", status_changed_at = 500, rating = "2.50", changes_to_device = true }
+
+    plugin.whenOnline = function(_self, task)
+        task()
+    end
+    plugin.api.setStatus = function(_self, _digest, status)
+        table.insert(device.writes, status)
+
+        return { book = answer }
+    end
+    plugin.api.setRating = plugin.api.setStatus
+
+    plugin:observeStatus(DIGEST)
+    plugin:setStatus("paused", "Paused")
+    check("the status shows", device.summary().status == "abandoned", device.summary().status)
+
+    plugin:setRating(3, "Rated.")
+    check("the rating shows as Seekquel kept it, rounded", device.summary().rating == 3, device.summary().rating)
+
+    plugin:sendStatusChange(DIGEST)
+    plugin:sendRatingChange(DIGEST)
+    check("each was sent once", #device.writes == 2, #device.writes)
+
+    answer = { status = "reading", status_changed_at = 600, changes_to_device = true }
+    plugin:setRating(nil, "Removed.")
+    check("removing it in the menu leaves KOReader's star", device.summary().rating == 3, device.summary().rating)
+
+    plugin.settings:set("receive_status", false)
+    plugin:setStatus("reading", "Reading")
+    check("with the switch off the menu leaves KOReader alone", device.summary().status == "abandoned", device.summary().status)
+end
+
+step("Linking the file to another book starts over")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100, rating = 4 })
+    plugin.settings:forgetBook(DIGEST)
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "read", status_changed_at = 900, rating = 1 })
+
+    check("the other book's finish and rating do not overwrite this one",
+        device.summary().status == "reading" and device.summary().rating == 4, device.summary().status)
+end
+
+step("A change made right after linking is not taken for the first sight")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+    local flushed = 0
+
+    plugin.whenOnline = function(_self, task)
+        task()
+    end
+    plugin.pushNow = function() end
+    plugin.api.linkDocument = function()
+        return { book = { status = "reading", status_changed_at = 100, changes_to_device = true } }
+    end
+    plugin:link("some-work", "Linked.")
+    device.arrive({ status = "paused", status_changed_at = 200 })
+    check("it arrives on the first sync", device.summary().status == "abandoned", device.summary().status)
+
+    plugin.settings:forgetBook(DIGEST)
+    plugin:observeStatus(DIGEST)
+    plugin:adoptDocument(DIGEST, { book = { status = "paused", status_changed_at = 200, changes_to_device = true } })
+    plugin.ui.doc_settings.flush = function()
+        flushed = flushed + 1
+    end
+    device.arrive({ status = "read", status_changed_at = 300 })
+    check("a book Seekquel matched by itself is the same", device.summary().status == "complete", device.summary().status)
+    check("a finish is saved at once, not when the book closes", flushed == 1, flushed)
+end
+
+step("Sync now says what changed in the same message as its result")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    plugin.whenOnline = function(_self, task)
+        task()
+    end
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+
+    local answer = { match_status = "matched", book = { status = "paused", status_changed_at = 200, changes_to_device = true } }
+    plugin.pushNow = function(_self, _asked, _leaving, _continuing, _prepared, completed)
+        plugin.document_state = answer
+        completed(true, true, plugin:applySeekquelChanges(DIGEST, answer))
+    end
+
+    for _index, summary in ipairs({ false, true }) do
+        plugin.settings:set("show_reading_summary", summary)
+        plugin.manual_sync_at = nil
+        plugin:syncNow()
+
+        check("the change is in it, summary " .. tostring(summary),
+            (lastMessage() or ""):find("Put on hold here, as it is in Seekquel.", 1, true) ~= nil, lastMessage())
+
+        plugin.settings:setStatusMark(DIGEST, 100)
+        device.summary().status = "reading"
+        plugin.settings:markStatus(DIGEST, "reading")
+    end
+
+    plugin.settings:set("show_reading_summary", nil)
+end
+
 harness.report()
