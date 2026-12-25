@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.0] - 2026-12-25
+
+### Added
+
+- **Names from KOnnotation come with your highlights (beta).** If you use KOnnotation 0.10.0 or
+  newer, a highlight it names arrives in Seekquel with a highlighter of the same name.
+  Highlights that only carry a color's name arrive with the color alone. Highlighters are in
+  beta, so you see them in Seekquel if you are a beta tester.
+
 ## [1.22.0] - 2026-12-24
 
 ### Added

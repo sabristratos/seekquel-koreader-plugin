@@ -1467,6 +1467,38 @@ do
     check("a highlight with no place still goes", bare.text == "No place." and bare.pos_format == nil and bare.pos0 == nil, bare.pos_format)
 end
 
+step("A KOnnotation name travels with its highlight, and a bare color name does not")
+
+do
+    local plugin = build(true, true)
+    local function marked(label, drawer)
+        return plugin.annotations:toPayload({
+            drawer = "underscore",
+            color = "olive",
+            text = "I would always rather be happy than dignified.",
+            datetime = "2026-12-25 10:00:00",
+            pageno = 3,
+            kn_label = { category = "Felt", label = label, drawer = drawer or "underscore", color = "olive" },
+        })
+    end
+
+    check("nothing is sent without KOnnotation", marked("Broke me").highlighter == nil)
+
+    package.loaded["konnotation/palette"] = { byId = function(id) return id == "olive" and { key = "pink" } or nil end }
+    package.loaded["konnotation/themes"] = { colorName = function(key) return key == "pink" and "Rose" or key end }
+
+    local named = marked("Broke me")
+    check("the name and style are sent", named.highlighter.name == "Broke me" and named.highlighter.style == "underscore", named.highlighter)
+    check("a color's own name is not a highlighter", marked("Rose").highlighter == nil)
+    check("a name from before a restyle is not sent", marked("Broke me", "lighten").highlighter == nil)
+
+    local bare = marked("Rose")
+    check("naming a highlight sends it once more", plugin.annotations:fingerprint(named) ~= plugin.annotations:fingerprint(bare))
+
+    package.loaded["konnotation/palette"] = nil
+    package.loaded["konnotation/themes"] = nil
+end
+
 step("Outside the beta nothing but a finish arrives, whatever the switch says")
 
 do

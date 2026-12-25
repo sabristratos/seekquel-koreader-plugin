@@ -6,6 +6,8 @@ Annotations.__index = Annotations
 local MAX_HIGHLIGHTS = 500
 local XPOINTER_FORMAT = "xpointer"
 local PDF_FORMAT = "pdf"
+local KONNOTATION_THEMES = "konnotation/themes"
+local KONNOTATION_PALETTE = "konnotation/palette"
 
 function Annotations:new()
     return setmetatable({}, self)
@@ -43,6 +45,10 @@ function Annotations:fingerprint(payload)
         parts = parts .. "|" .. payload.pos_format .. "|" .. payload.pos0 .. "|" .. tostring(payload.pos1 or "")
     end
 
+    if payload.highlighter ~= nil then
+        parts = parts .. "|" .. payload.highlighter.name .. "|" .. payload.highlighter.style
+    end
+
     return md5(parts)
 end
 
@@ -67,7 +73,41 @@ function Annotations:toPayload(annotation)
         pos_format = pos_format,
         pos0 = pos0,
         pos1 = pos1,
+        highlighter = self:highlighter(annotation),
     }
+end
+
+function Annotations:highlighter(annotation)
+    local named = annotation.kn_label
+
+    if type(named) ~= "table" or type(named.label) ~= "string" or named.label == "" then
+        return nil
+    end
+
+    if named.drawer ~= annotation.drawer or named.color ~= annotation.color then
+        return nil
+    end
+
+    if self:isOnlyTheColorName(named.label, annotation.color) then
+        return nil
+    end
+
+    return { name = named.label, style = named.drawer }
+end
+
+function Annotations:isOnlyTheColorName(name, color)
+    local themes = package.loaded[KONNOTATION_THEMES]
+    local palette = package.loaded[KONNOTATION_PALETTE]
+
+    if themes == nil or palette == nil then
+        return true
+    end
+
+    local ok, color_name = pcall(function()
+        return themes.colorName(palette.byId(color).key)
+    end)
+
+    return not ok or color_name == name
 end
 
 function Annotations:place(annotation)
