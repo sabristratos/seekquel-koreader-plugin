@@ -1483,6 +1483,7 @@ do
     end
 
     check("nothing is sent without KOnnotation", marked("Broke me").highlighter == nil)
+    check("olive stays olive without KOnnotation", marked("Broke me").color == "olive", marked("Broke me").color)
 
     package.loaded["konnotation/palette"] = { byId = function(id) return id == "olive" and { key = "pink" } or nil end }
     package.loaded["konnotation/themes"] = { colorName = function(key) return key == "pink" and "Rose" or key end }
@@ -1490,6 +1491,7 @@ do
     local named = marked("Broke me")
     check("the name and style are sent", named.highlighter.name == "Broke me" and named.highlighter.style == "underscore", named.highlighter)
     check("a color's own name is not a highlighter", marked("Rose").highlighter == nil)
+    check("KOnnotation's pink is sent as pink", named.color == "red", named.color)
     check("a name from before a restyle is not sent", marked("Broke me", "lighten").highlighter == nil)
 
     local bare = marked("Rose")

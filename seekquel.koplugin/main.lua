@@ -36,7 +36,7 @@ Incoming.attach(Seekquel)
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.23.0"
+local VERSION = "1.23.1"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900

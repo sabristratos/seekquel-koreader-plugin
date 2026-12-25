@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.1] - 2026-12-25
+
+### Fixed
+
+- **KOnnotation's pink arrives as pink (beta).** A pink highlight made with KOnnotation showed
+  green in Seekquel. It is pink now, and one already synced turns pink the next time it syncs,
+  unless you changed its color in Seekquel.
+
 ## [1.23.0] - 2026-12-25
 
 ### Added

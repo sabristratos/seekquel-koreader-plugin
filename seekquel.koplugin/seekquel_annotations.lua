@@ -8,6 +8,8 @@ local XPOINTER_FORMAT = "xpointer"
 local PDF_FORMAT = "pdf"
 local KONNOTATION_THEMES = "konnotation/themes"
 local KONNOTATION_PALETTE = "konnotation/palette"
+local KONNOTATION_PINK = "pink"
+local PINK_AS_SENT = "red"
 
 function Annotations:new()
     return setmetatable({}, self)
@@ -69,12 +71,32 @@ function Annotations:toPayload(annotation)
         chapter = annotation.chapter,
         page = tonumber(annotation.pageno),
         created_at = annotation.datetime,
-        color = annotation.color,
+        color = self:sentColor(annotation.color),
         pos_format = pos_format,
         pos0 = pos0,
         pos1 = pos1,
         highlighter = self:highlighter(annotation),
     }
+end
+
+function Annotations:sentColor(color)
+    if color == KONNOTATION_PINK then
+        return PINK_AS_SENT
+    end
+
+    local palette = package.loaded[KONNOTATION_PALETTE]
+
+    if palette == nil then
+        return color
+    end
+
+    local ok, slot = pcall(palette.byId, color)
+
+    if ok and slot ~= nil and slot.key == KONNOTATION_PINK then
+        return PINK_AS_SENT
+    end
+
+    return color
 end
 
 function Annotations:highlighter(annotation)
