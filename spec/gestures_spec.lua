@@ -1319,6 +1319,52 @@ do
     check("nothing that arrived was sent back", #device.writes == 0, #device.writes)
 end
 
+step("KOReader's Abandoned is Did not finish, and On hold stays paused")
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    package.loaded["ui/widget/booklist"].getBookStatuses = function()
+        return { "reading", "abandoned", "complete", "dnf" }
+    end
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    device.summary().status = "dnf"
+    plugin:sendStatusChange(DIGEST)
+    check("abandoning here is sent as did not finish", device.writes[1] == "did_not_finish", device.writes[1])
+
+    plugin:sendStatusChange(DIGEST)
+    check("it is sent once", #device.writes == 1, #device.writes)
+
+    device.summary().status = "abandoned"
+    plugin:sendStatusChange(DIGEST)
+    check("putting it on hold afterwards is sent as paused", device.writes[2] == "paused", device.writes[2])
+end
+
+do
+    local plugin, device = shelved({ status = "reading" }, true)
+
+    package.loaded["ui/widget/booklist"].getBookStatuses = function()
+        return { "reading", "abandoned", "complete", "dnf" }
+    end
+
+    plugin:observeStatus(DIGEST)
+    device.arrive({ status = "reading", status_changed_at = 100 })
+    device.arrive({ status = "did_not_finish", status_changed_at = 200 })
+    check("did not finish arrives as abandoned where KOReader has it", device.summary().status == "dnf", device.summary().status)
+    check("the reader is told it was abandoned", lastMessage() == "Marked as abandoned here, as you did not finish it in Seekquel.", lastMessage())
+    check("and nothing is sent back", #device.writes == 0, #device.writes)
+end
+
+do
+    local plugin, device = shelved({ status = "dnf" }, true)
+
+    plugin.settings:markStatus(DIGEST, "did_not_finish")
+    plugin:sendStatusChange(DIGEST)
+    check("an old on hold mark does not hide a new abandon", device.writes[1] == "did_not_finish", device.writes[1])
+end
+
 step("A finish still arrives with the switch off")
 
 do

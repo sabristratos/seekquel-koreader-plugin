@@ -101,12 +101,14 @@ under **Settings > Integrations > KOReader**. A change on the device applies rig
 - **Send reading time**, **send highlights** and **mark finished at the end** are on by
   default.
 - **Send status changes from this device** sends the status you set in KOReader: Finished
-  becomes Read, On hold becomes Paused. Stars you give on KOReader's status page go too.
+  becomes Read, On hold becomes Paused and, in KOReader versions that have it, Abandoned
+  becomes Did not finish. Stars you give on KOReader's status page go too.
   A rating you already set in Seekquel isn't replaced by an older star.
 - **Update status and rating from Seekquel** is in beta, so only beta testers see it for now,
   and it is off by default. Turn it on and a status or rating you change in Seekquel shows up
-  here when you open the book or tap **Sync now**. Paused and Did not finish both show as On
-  hold, and part stars round to the nearest whole star. A book you finish in Seekquel is marked
+  here when you open the book or tap **Sync now**. Paused shows as On hold. Did not finish shows
+  as Abandoned, or as On hold in a KOReader version without that status. Part stars round to the
+  nearest whole star. A book you finish in Seekquel is marked
   finished here either way.
 - **Show highlights from your other devices** is in beta too, and off by default. Turn it on and
   a passage you mark in Readest or on another e-reader is highlighted here when you open the book

@@ -36,7 +36,7 @@ Incoming.attach(Seekquel)
 Library.attach(Seekquel)
 Post.attach(Seekquel)
 
-local VERSION = "1.23.1"
+local VERSION = "1.24.0"
 local PAIRING_POLL_SECONDS = 3
 local PAIRING_MIN_POLL_SECONDS = 2
 local PAIRING_FALLBACK_SECONDS = 900
@@ -90,6 +90,7 @@ local STATUSES = {
 local KOREADER_STATUSES = {
     complete = "read",
     abandoned = "paused",
+    dnf = "did_not_finish",
     reading = "reading",
 }
 
@@ -103,12 +104,52 @@ local ON_HOLD_STATUS = KOREADER_STATUSES.abandoned
 
 local ON_HOLD_STATUS_BEFORE_1_16 = "did_not_finish"
 
+local DID_NOT_FINISH_STATUS = KOREADER_STATUSES.dnf
+
+local DID_NOT_FINISH_MARK = "dnf"
+
 local APPLIED_STATUSES = {
     read = { key = "complete", text = _("Marked as finished here, as it is in Seekquel.") },
     reading = { key = "reading", text = _("Marked as reading here, as it is in Seekquel.") },
     paused = { key = "abandoned", text = _("Put on hold here, as it is in Seekquel.") },
     did_not_finish = { key = "abandoned", text = _("Put on hold here, as you did not finish it in Seekquel.") },
 }
+
+local APPLIED_AS_ABANDONED = { key = "dnf", text = _("Marked as abandoned here, as you did not finish it in Seekquel.") }
+
+local function markOf(status)
+    return status == DID_NOT_FINISH_STATUS and DID_NOT_FINISH_MARK or status
+end
+
+local function knowsAbandoned()
+    local loaded, BookList = pcall(require, "ui/widget/booklist")
+
+    if not loaded or type(BookList) ~= "table" or type(BookList.getBookStatuses) ~= "function" then
+        return false
+    end
+
+    local ok, statuses = pcall(BookList.getBookStatuses)
+
+    if not ok or type(statuses) ~= "table" then
+        return false
+    end
+
+    for _index, status in ipairs(statuses) do
+        if status == APPLIED_AS_ABANDONED.key then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function appliedStatus(status)
+    if status == DID_NOT_FINISH_STATUS and knowsAbandoned() then
+        return APPLIED_AS_ABANDONED
+    end
+
+    return APPLIED_STATUSES[status]
+end
 
 local NOT_LINKED_TEXT = _("Nothing is sent for this book until you tell Seekquel which book it is.")
 local STILL_WAITING_TEXT = _("Some reading is still waiting to sync.")
@@ -1212,7 +1253,7 @@ function Seekquel:observeStatus(digest)
         return
     end
 
-    self.settings:markStatus(digest, self:documentStatus() or NO_STATUS)
+    self.settings:markStatus(digest, markOf(self:documentStatus()) or NO_STATUS)
 end
 
 function Seekquel:sendStatusChange(digest)
@@ -1228,12 +1269,12 @@ function Seekquel:sendStatusChange(digest)
 
     local seen = self.settings:lastStatus(digest)
 
-    if seen == status then
+    if seen == markOf(status) then
         return
     end
 
     if seen == nil or (seen == ON_HOLD_STATUS_BEFORE_1_16 and status == ON_HOLD_STATUS) then
-        self.settings:markStatus(digest, status)
+        self.settings:markStatus(digest, markOf(status))
 
         return
     end
@@ -1254,7 +1295,7 @@ function Seekquel:sendStatusChange(digest)
         return
     end
 
-    self.settings:markStatus(digest, status)
+    self.settings:markStatus(digest, markOf(status))
     self:recordStatusMark(digest, state)
 end
 
@@ -1410,7 +1451,7 @@ function Seekquel:applyStatus(digest, state)
     end
 
     local status = state.book.status
-    local applied = APPLIED_STATUSES[status]
+    local applied = appliedStatus(status)
 
     if changed_at <= mark or applied == nil then
         return nil
@@ -1442,11 +1483,11 @@ function Seekquel:statusIsUnsent(digest, device_status, receives)
         seen = ON_HOLD_STATUS
     end
 
-    return seen ~= device_status
+    return seen ~= markOf(device_status)
 end
 
 function Seekquel:showStatusHere(digest, status, changed_at)
-    local applied = APPLIED_STATUSES[status]
+    local applied = appliedStatus(status)
     local device_status = self:documentStatus()
 
     if applied == nil or device_status == nil then
@@ -1456,7 +1497,7 @@ function Seekquel:showStatusHere(digest, status, changed_at)
     local wanted = KOREADER_STATUSES[applied.key]
 
     if device_status == wanted then
-        self.settings:markStatus(digest, wanted)
+        self.settings:markStatus(digest, markOf(wanted))
         self.settings:setStatusMark(digest, changed_at)
 
         return nil
@@ -1476,7 +1517,7 @@ function Seekquel:showStatusHere(digest, status, changed_at)
         return nil
     end
 
-    self.settings:markStatus(digest, wanted)
+    self.settings:markStatus(digest, markOf(wanted))
     self.settings:setStatusMark(digest, changed_at)
 
     return applied.text

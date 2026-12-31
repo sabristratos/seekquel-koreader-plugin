@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.0] - 2026-12-31
+
+### Added
+
+- **KOReader's Abandoned status.** A book you mark Abandoned in KOReader becomes Did not finish in
+  Seekquel, and one marked Did not finish in Seekquel shows as Abandoned in KOReader. This needs a
+  KOReader version that has the Abandoned status; older ones keep showing On hold.
+
 ## [1.23.1] - 2026-12-25
 
 ### Fixed
